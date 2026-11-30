@@ -36,6 +36,12 @@ go build -o zsaview .
 
 Click a layer button to preview it. The view snaps back on the next layer change from the keyboard.
 
+The colour square before the layer name shows the layer's colour. Configure it with `--layer-swatch`:
+- `palette` (default): the layer's Oryx colour if set, otherwise a fixed colour per layer.
+  Replace those fallback colours with `--layer-colors 0=#5e81ac,1=#a3be8c`.
+- `oryx`: shown only when the layer has a colour in Oryx.
+- `off`: never shown.
+
 ## Query from the shell
 
 ```sh

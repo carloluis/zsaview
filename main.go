@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
 
@@ -24,6 +25,9 @@ Run the app:
       --layout HASH|HASH/REV|URL  Oryx layout (default: detected from keyboard firmware)
       --layout-file PATH          load a saved layout JSON instead of Oryx
       --on-top                    keep the window above other windows
+      --layer-swatch MODE         header layer color square: palette (default; Oryx color,
+                                  else a fixed per-layer color), oryx (only if set in Oryx), off
+      --layer-colors 0=#hex,...   fallback colors per layer for --layer-swatch palette
       --headless                  no window; serve the CLI only
       --sim                       simulate a keyboard (use 'zsaview inject')
       --socket PATH               control socket (default $ZSAVIEW_SOCKET or $TMPDIR/zsaview.sock)
@@ -81,7 +85,17 @@ func run(args []string) error {
 	fs.StringVar(&opts.Firmware, "sim-firmware", "", "")
 	onTop := fs.Bool("on-top", false, "")
 	headless := fs.Bool("headless", false, "")
+	swatch := fs.String("layer-swatch", gui.SwatchPalette, "")
+	layerColors := fs.String("layer-colors", "", "")
 	_ = fs.Parse(args)
+
+	if !slices.Contains(gui.SwatchModes, *swatch) {
+		return fmt.Errorf("--layer-swatch: want one of %v, got %q", gui.SwatchModes, *swatch)
+	}
+	colors, err := gui.ParseLayerColors(*layerColors)
+	if err != nil {
+		return fmt.Errorf("--layer-colors: %w", err)
+	}
 
 	a, err := app.Start(opts)
 	if err != nil {
@@ -95,7 +109,7 @@ func run(args []string) error {
 		<-sig
 		return nil
 	}
-	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket})
+	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch, LayerColors: colors})
 	return nil
 }
 

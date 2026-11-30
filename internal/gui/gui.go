@@ -48,8 +48,10 @@ func parseHex(s string) (color.NRGBA, bool) {
 }
 
 type Options struct {
-	OnTop  bool
-	Socket string
+	OnTop       bool
+	Socket      string
+	Swatch      string // one of SwatchModes; empty = palette
+	LayerColors map[int]color.NRGBA
 }
 
 // darkTheme pins the dark variant: the window paints its own dark background.
@@ -84,17 +86,18 @@ func Run(store *state.Store, opts Options) {
 }
 
 type view struct {
-	store   *state.Store
-	opts    Options
-	root    fyne.CanvasObject
-	caps    []*keyCap
-	title   *canvas.Text
-	layer   *canvas.Text
-	swatch  *canvas.Rectangle
-	chips   *fyne.Container
-	status  *widget.Label
-	preview int // layer being previewed, -1 = follow keyboard
-	nLayers int
+	store     *state.Store
+	opts      Options
+	root      fyne.CanvasObject
+	caps      []*keyCap
+	title     *canvas.Text
+	layer     *canvas.Text
+	swatch    *canvas.Rectangle
+	swatchBox *fyne.Container
+	chips     *fyne.Container
+	status    *widget.Label
+	preview   int // layer being previewed, -1 = follow keyboard
+	nLayers   int
 }
 
 func newView(store *state.Store, opts Options) *view {
@@ -115,13 +118,17 @@ func newView(store *state.Store, opts Options) *view {
 	v.swatch = canvas.NewRectangle(colPressed)
 	v.swatch.CornerRadius = 4
 	v.swatch.SetMinSize(fyne.NewSize(14, 14))
+	v.swatchBox = container.NewCenter(v.swatch)
+	if v.opts.Swatch == "" {
+		v.opts.Swatch = SwatchPalette
+	}
 	v.chips = container.NewHBox()
 	v.status = widget.NewLabel("")
 	v.status.TextStyle.Monospace = true
 	v.status.Truncation = fyne.TextTruncateEllipsis
 
 	header := container.NewVBox(
-		container.NewHBox(container.NewCenter(v.swatch), container.NewVBox(v.layer, v.title)),
+		container.NewHBox(v.swatchBox, container.NewVBox(v.layer, v.title)),
 		v.chips)
 	content := container.NewBorder(
 		container.NewPadded(header),
@@ -162,12 +169,13 @@ func (v *view) refresh() {
 		v.layer.Text += "  (preview)"
 	}
 	v.layer.Refresh()
-	if c, ok := parseHex(shown.Color); ok {
+	if c, ok := swatchColor(v.opts.Swatch, shown.Index, shown.Color, v.opts.LayerColors); ok {
 		v.swatch.FillColor = c
+		v.swatch.Refresh()
+		v.swatchBox.Show()
 	} else {
-		v.swatch.FillColor = colPressed
+		v.swatchBox.Hide()
 	}
-	v.swatch.Refresh()
 
 	title := snap.Layout.Title
 	switch {

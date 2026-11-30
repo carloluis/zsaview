@@ -50,7 +50,8 @@ Because it can't be clicked, you control it from the shell:
 ```sh
 ./zsaview --overlay                                   # bottom-center, always visible
 ./zsaview --overlay --overlay-fade 3s                 # fade out after 3 s without key/layer activity
-./zsaview --overlay --overlay-pos 100,0 --overlay-scale 0.6 --overlay-bg 0.3
+./zsaview --overlay --overlay-pos top-right --overlay-scale 0.6 --overlay-bg 0.3
+./zsaview --overlay --overlay-name=false --overlay-swatch=false   # keys only, smallest footprint
 zsaview toggle                                        # hide/show (also: show, hide)
 zsaview quit
 ```
@@ -60,7 +61,9 @@ zsaview quit
 | `--overlay-opacity` | `0.92` | whole-window opacity (0.1–1) |
 | `--overlay-bg` | `0.6` | backdrop opacity behind the keys (0–1) |
 | `--overlay-scale` | `1` | size multiplier (0.3–3), base size 700×290 |
-| `--overlay-pos` | `50,2` | X,Y in percent of the visible screen; `0,0` is bottom-left |
+| `--overlay-pos` | `bottom` | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, or `X,Y` in percent of the visible screen (`0,0` is bottom-left) |
+| `--overlay-name` | `true` | show the active layer's name |
+| `--overlay-swatch` | `true` | show the layer colour square (colour rules from `--layer-swatch`). With both off, the header row is removed and the overlay shrinks to the keyboard |
 | `--overlay-fade` | `0` | fade out after this much inactivity (`0` = never) |
 | `--overlay-follow` | `true` | move to the screen of the focused app |
 

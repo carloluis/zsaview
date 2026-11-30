@@ -21,14 +21,37 @@ type OverlayOptions struct {
 	PosY    float64       // 0 = bottom edge, 1 = top edge
 	Fade    time.Duration // hide after this long without keyboard activity; 0 = never
 	Follow  bool          // move to the screen of the focused app
+	// Header elements; with both off the header row is dropped entirely.
+	ShowName   bool
+	ShowSwatch bool
 }
+
+func (o OverlayOptions) showHeader() bool { return o.ShowName || o.ShowSwatch }
 
 func DefaultOverlay() OverlayOptions {
-	return OverlayOptions{Opacity: 0.92, BgAlpha: 0.6, Scale: 1, PosX: 0.5, PosY: 0.02, Follow: true}
+	return OverlayOptions{Opacity: 0.92, BgAlpha: 0.6, Scale: 1, PosX: 0.5, PosY: 0.02, Follow: true,
+		ShowName: true, ShowSwatch: true}
 }
 
-// ParseOverlayPos parses "X,Y" in percent (0-100), e.g. "50,0" = bottom center.
+// Named overlay positions, as X,Y fractions of the free screen area
+// (0,0 = bottom-left), with a small inset from the edges.
+var overlayPositions = map[string][2]float64{
+	"top-left": {0.01, 0.98}, "top": {0.5, 0.98}, "top-right": {0.99, 0.98},
+	"left": {0.01, 0.5}, "center": {0.5, 0.5}, "right": {0.99, 0.5},
+	"bottom-left": {0.01, 0.02}, "bottom": {0.5, 0.02}, "bottom-right": {0.99, 0.02},
+}
+
+// OverlayPositionNames lists the named positions in display order.
+var OverlayPositionNames = []string{"top-left", "top", "top-right", "left", "center", "right",
+	"bottom-left", "bottom", "bottom-right"}
+
+// ParseOverlayPos accepts a named position (top, bottom-right, center, ...)
+// or "X,Y" in percent (0-100) where 0,0 is bottom-left.
 func ParseOverlayPos(s string) (x, y float64, err error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if p, ok := overlayPositions[s]; ok {
+		return p[0], p[1], nil
+	}
 	xs, ys, ok := strings.Cut(s, ",")
 	if ok {
 		x, err = strconv.ParseFloat(strings.TrimSpace(xs), 64)
@@ -37,7 +60,8 @@ func ParseOverlayPos(s string) (x, y float64, err error) {
 		y, err = strconv.ParseFloat(strings.TrimSpace(ys), 64)
 	}
 	if !ok || err != nil || x < 0 || x > 100 || y < 0 || y > 100 {
-		return 0, 0, fmt.Errorf("want X,Y in percent (0-100), got %q", s)
+		return 0, 0, fmt.Errorf("want one of %s, or X,Y in percent (0-100), got %q",
+			strings.Join(OverlayPositionNames, ", "), s)
 	}
 	return x / 100, y / 100, nil
 }

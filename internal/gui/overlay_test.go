@@ -3,6 +3,8 @@ package gui
 import (
 	"testing"
 	"time"
+
+	"zsaview/internal/keyboard"
 )
 
 func TestParseOverlayPos(t *testing.T) {
@@ -10,7 +12,15 @@ func TestParseOverlayPos(t *testing.T) {
 	if err != nil || x != 0.5 || y != 0.02 {
 		t.Fatalf("got %v,%v,%v", x, y, err)
 	}
-	for _, bad := range []string{"50", "a,1", "101,0", "0,-1", ""} {
+	for name, want := range map[string][2]float64{
+		"Top-Left": {0.01, 0.98}, "center": {0.5, 0.5}, " bottom-right ": {0.99, 0.02},
+	} {
+		x, y, err := ParseOverlayPos(name)
+		if err != nil || x != want[0] || y != want[1] {
+			t.Errorf("%q: got %v,%v,%v", name, x, y, err)
+		}
+	}
+	for _, bad := range []string{"50", "a,1", "101,0", "0,-1", "", "middle"} {
 		if _, _, err := ParseOverlayPos(bad); err == nil {
 			t.Errorf("%q: expected error", bad)
 		}
@@ -53,5 +63,15 @@ func TestFaderHidesAfterInactivityAndRestores(t *testing.T) {
 	f.timer.Stop()
 	if n.visible || n.alphas[len(n.alphas)-1] != 0.9 {
 		t.Fatalf("hidden overlay must stay hidden on activity: %+v", n)
+	}
+}
+
+func TestOverlaySizeDropsHeader(t *testing.T) {
+	o := DefaultOverlay()
+	full := overlaySize(keyboard.Voyager, o)
+	o.ShowName, o.ShowSwatch = false, false
+	bare := overlaySize(keyboard.Voyager, o)
+	if bare.Width != full.Width || bare.Height >= full.Height {
+		t.Fatalf("header-less overlay should be shorter: full=%v bare=%v", full, bare)
 	}
 }

@@ -30,7 +30,10 @@ Run the app:
       --overlay-opacity F         window opacity 0.1-1 (default 0.92)
       --overlay-bg F              backdrop opacity behind the keys 0-1 (default 0.6)
       --overlay-scale F           size multiplier 0.3-3 (default 1)
-      --overlay-pos X,Y           position in percent of the screen, 0,0 = bottom-left (default 50,2)
+      --overlay-pos POS           top-left, top, top-right, left, center, right, bottom-left,
+                                  bottom (default), bottom-right; or X,Y in percent (0,0 = bottom-left)
+      --overlay-name=false        hide the layer name
+      --overlay-swatch=false      hide the layer color square (both off: no header row at all)
       --overlay-fade DURATION     fade out after inactivity, e.g. 3s (default 0 = never)
       --overlay-follow=false      stay on the main screen instead of following the focused app
       --layer-swatch MODE         header layer color square: palette (default; Oryx color,
@@ -104,7 +107,9 @@ func run(args []string) error {
 	fs.Float64Var(&ov.Scale, "overlay-scale", ov.Scale, "")
 	fs.DurationVar(&ov.Fade, "overlay-fade", ov.Fade, "")
 	fs.BoolVar(&ov.Follow, "overlay-follow", ov.Follow, "")
-	pos := fs.String("overlay-pos", "50,2", "")
+	fs.BoolVar(&ov.ShowName, "overlay-name", ov.ShowName, "")
+	fs.BoolVar(&ov.ShowSwatch, "overlay-swatch", ov.ShowSwatch, "")
+	pos := fs.String("overlay-pos", "bottom", "")
 	_ = fs.Parse(args)
 
 	if !slices.Contains(gui.SwatchModes, *swatch) {

@@ -95,8 +95,7 @@ func Run(store *state.Store, opts Options) {
 	}
 	w.SetContent(v.root)
 	if opts.Overlay.Enabled {
-		s := float32(opts.Overlay.Scale)
-		w.Resize(fyne.NewSize(700*s, 290*s))
+		w.Resize(overlaySize(store.Geometry(), opts.Overlay))
 	} else {
 		w.Resize(fyne.NewSize(960, 420))
 	}
@@ -208,7 +207,7 @@ func newView(store *state.Store, opts Options) *view {
 		v.caps = append(v.caps, newKeyCap())
 		objs[i] = v.caps[i]
 	}
-	board := container.New(&boardLayout{geo: geo}, objs...)
+	board := container.New(&boardLayout{geo: geo, minUnit: 34}, objs...)
 
 	v.title = canvas.NewText("zsaview", colTextDim)
 	v.title.TextSize = 13
@@ -231,16 +230,27 @@ func newView(store *state.Store, opts Options) *view {
 		container.NewHBox(v.swatchBox, container.NewVBox(v.layer, v.title)),
 		v.chips)
 	if opts.Overlay.Enabled {
-		// Compact HUD: layer name above the board on a translucent backdrop.
-		s := float32(opts.Overlay.Scale)
+		// Compact HUD on a translucent backdrop; the header is optional.
+		o := opts.Overlay
+		s := float32(o.Scale)
+		board.Layout.(*boardLayout).minUnit = 10 // let small scales shrink the window
 		v.layer.TextSize = 15 * s
 		v.swatch.SetMinSize(fyne.NewSize(10*s, 10*s))
+		if !o.ShowSwatch {
+			v.opts.Swatch = SwatchOff
+		}
 		bg := colBackground
-		bg.A = uint8(opts.Overlay.BgAlpha * 255)
+		bg.A = uint8(o.BgAlpha * 255)
 		backdrop := canvas.NewRectangle(bg)
 		backdrop.CornerRadius = 14 * s
-		v.root = container.NewStack(backdrop, container.NewPadded(container.NewBorder(
-			container.NewHBox(v.swatchBox, v.layer), nil, nil, nil, board)))
+		var top fyne.CanvasObject
+		switch {
+		case o.ShowName:
+			top = container.NewHBox(v.swatchBox, v.layer)
+		case o.ShowSwatch:
+			top = container.NewHBox(v.swatchBox)
+		}
+		v.root = container.NewStack(backdrop, container.NewPadded(container.NewBorder(top, nil, nil, nil, board)))
 		return v
 	}
 	content := container.NewBorder(
@@ -341,12 +351,26 @@ func (v *view) refresh() {
 }
 
 // boardLayout places keys by their geometry coordinates, scaled to fit.
-type boardLayout struct{ geo *keyboard.Geometry }
-
-const minUnit = 34
+type boardLayout struct {
+	geo     *keyboard.Geometry
+	minUnit float32 // minimum size of one key unit
+}
 
 func (l *boardLayout) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(float32(l.geo.Width)*minUnit, float32(l.geo.Height)*minUnit)
+	return fyne.NewSize(float32(l.geo.Width)*l.minUnit, float32(l.geo.Height)*l.minUnit)
+}
+
+// overlaySize fits the window to the board (plus the header, if shown) so
+// no backdrop is wasted around it.
+func overlaySize(geo *keyboard.Geometry, o OverlayOptions) fyne.Size {
+	s := float32(o.Scale)
+	pad := 2 * theme.Padding()
+	width := 700 * s
+	height := (width-pad)*float32(geo.Height/geo.Width) + pad
+	if o.showHeader() {
+		height += 15*s*1.4 + theme.Padding() // header text line + border spacing
+	}
+	return fyne.NewSize(width, height)
 }
 
 func (l *boardLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {

@@ -21,8 +21,16 @@ Your keyboard firmware must come from Oryx (any recent layout). Keymapp and zsav
 Requires Go, a C toolchain, `pkg-config` and `hidapi` (`brew install hidapi pkgconf`).
 
 ```sh
-go build -o zsaview .
+make            # build ./zsaview (same as: go build -o zsaview .)
+make test       # go test ./...
+make check      # vet + test
+make sim        # run with a simulated keyboard (LAYOUT=hash/revision, ARGS="--overlay ...")
+make overlay    # build and start the overlay (ARGS="--overlay-pos top-right ...")
 ```
+
+On macOS the Makefile passes `-Wl,-no_warn_duplicate_libraries` to the linker. This silences the harmless
+`ld: warning: ignoring duplicate libraries: '-lobjc'`, which appears because Go links `-lobjc` once per
+Objective-C cgo package. It needs Xcode 15 or later.
 
 ## Run
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"syscall"
@@ -25,6 +26,7 @@ Run the app:
       --layout HASH|HASH/REV|URL  Oryx layout (default: detected from keyboard firmware)
       --layout-file PATH          load a saved layout JSON instead of Oryx
       --on-top                    keep the window above other windows
+      --theme NAME|FILE           theme preset (dark, light, nord, contrast) or JSON theme file
       --overlay                   HUD mode: borderless, translucent, click-through, above all
                                   apps and Spaces, no Dock icon (macOS); control it via the CLI
       --overlay-opacity F         window opacity 0.1-1 (default 0.92)
@@ -57,7 +59,12 @@ Control:
   zsaview set-layer N            switch the keyboard to layer N (Oryx SET_LAYER)
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
+  zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
   zsaview quit                   quit the running instance
+
+Themes (no running instance needed):
+  zsaview themes                 list built-in theme presets
+  zsaview theme [NAME]           print a preset as JSON, a starting point for a custom theme
   zsaview inject layer N | keydown K | keyup K | tap K   (--sim only; K = key index 0-51)
 
 Diagnostics:
@@ -78,6 +85,19 @@ func main() {
 		fmt.Print(usage)
 	case "devices":
 		err = printJSON(oryx.Enumerate(oryx.VendorID, 0))
+	case "themes":
+		err = printJSON(gui.ThemeNames())
+	case "theme":
+		name := "dark"
+		if len(args) > 0 {
+			name = args[0]
+		}
+		st, ok := gui.Preset(name)
+		if !ok {
+			err = fmt.Errorf("unknown theme %q (have %v)", name, gui.ThemeNames())
+			break
+		}
+		err = printJSON(st)
 	default:
 		err = client(cmd, args)
 	}
@@ -100,6 +120,7 @@ func run(args []string) error {
 	headless := fs.Bool("headless", false, "")
 	swatch := fs.String("layer-swatch", gui.SwatchPalette, "")
 	layerColors := fs.String("layer-colors", "", "")
+	themeArg := fs.String("theme", "dark", "")
 	ov := gui.DefaultOverlay()
 	fs.BoolVar(&ov.Enabled, "overlay", false, "")
 	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
@@ -125,6 +146,10 @@ func run(args []string) error {
 	if err := ov.Validate(); err != nil {
 		return err
 	}
+	style, err := gui.LoadStyle(*themeArg)
+	if err != nil {
+		return err
+	}
 
 	a, err := app.Start(opts)
 	if err != nil {
@@ -139,7 +164,7 @@ func run(args []string) error {
 		return nil
 	}
 	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,
-		LayerColors: colors, Overlay: ov, Control: a.SetUI})
+		LayerColors: colors, Overlay: ov, Style: style, Control: a.SetUI})
 	return nil
 }
 
@@ -170,6 +195,15 @@ func client(cmd string, args []string) error {
 	case "status", "device", "layer", "layers", "pressed", "layout", "reload":
 	case "show", "hide", "toggle", "quit":
 		req = ipc.Request{Cmd: "ui", Kind: cmd}
+	case "set-theme":
+		if len(args) < 1 {
+			return fmt.Errorf("set-theme: missing preset name or theme file")
+		}
+		arg := args[0]
+		if _, err := os.Stat(arg); err == nil {
+			arg, _ = filepath.Abs(arg) // the server may run in another directory
+		}
+		req = ipc.Request{Cmd: "ui", Kind: "theme", Arg: arg}
 	case "keys":
 		if len(args) > 0 {
 			n, err := intArg(0, "layer")

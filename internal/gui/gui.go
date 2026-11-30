@@ -25,17 +25,6 @@ import (
 	"zsaview/internal/state"
 )
 
-var (
-	colBackground = rgb(0x1b1d22)
-	colKey        = rgb(0x2c3038)
-	colKeyLayer   = rgb(0x2f4058)
-	colPressed    = rgb(0xf5a623)
-	colText       = rgb(0xeceff4)
-	colTextDim    = rgb(0x6c727d)
-	colHold       = rgb(0x9aa5b1)
-	colTextOnHot  = rgb(0x1b1d22)
-)
-
 func rgb(v uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v), A: 0xff}
 }
@@ -59,31 +48,44 @@ type Options struct {
 	Swatch      string // one of SwatchModes; empty = palette
 	LayerColors map[int]color.NRGBA
 	Overlay     OverlayOptions
+	Style       Style
 	// Control, if set, receives a handler for UI actions requested over the
-	// CLI: show, hide, toggle, quit.
-	Control func(handler func(action string) error)
+	// CLI: show, hide, toggle, quit, theme (arg: preset name or file).
+	Control func(handler func(action, arg string) error)
 }
 
-// darkTheme pins the dark variant: the window paints its own dark background.
-// In overlay mode the window background is transparent.
-type darkTheme struct {
+// appTheme follows the Style's light/dark variant for Fyne widgets. In
+// overlay mode the window background is transparent.
+type appTheme struct {
 	fyne.Theme
+	light         bool
 	transparentBg bool
 }
 
-func (t darkTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+func (t appTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
 	if t.transparentBg && n == theme.ColorNameBackground {
 		return color.Transparent
 	}
-	return t.Theme.Color(n, theme.VariantDark)
+	v := theme.VariantDark
+	if t.light {
+		v = theme.VariantLight
+	}
+	return t.Theme.Color(n, v)
 }
 
 var doMain = fyne.Do
 
 // Run shows the window and blocks until it is closed (or SIGINT/SIGTERM).
 func Run(store *state.Store, opts Options) {
+	if len(opts.Style.LayerPalette) == 0 {
+		opts.Style, _ = Preset("dark")
+	}
 	a := app.NewWithID("io.zsaview")
-	a.Settings().SetTheme(darkTheme{Theme: theme.DefaultTheme(), transparentBg: opts.Overlay.Enabled})
+	setAppTheme := func(s Style) {
+		a.Settings().SetTheme(appTheme{Theme: theme.DefaultTheme(), light: s.isLight(),
+			transparentBg: opts.Overlay.Enabled})
+	}
+	setAppTheme(opts.Style)
 	v := newView(store, opts)
 
 	var w fyne.Window
@@ -122,7 +124,7 @@ func Run(store *state.Store, opts Options) {
 		}
 	}
 	if opts.Control != nil {
-		opts.Control(func(action string) error {
+		opts.Control(func(action, arg string) error {
 			var err error
 			fyne.DoAndWait(func() {
 				switch action {
@@ -132,11 +134,17 @@ func Run(store *state.Store, opts Options) {
 					setVisible(false)
 				case "toggle":
 					setVisible(!visible)
+				case "theme":
+					var s Style
+					if s, err = LoadStyle(arg); err == nil {
+						setAppTheme(s)
+						v.setStyle(s)
+					}
 				case "quit":
 					// Let the CLI reply go out before the app exits.
 					time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 				default:
-					err = fmt.Errorf("unknown ui action %q (show, hide, toggle, quit)", action)
+					err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, quit)", action)
 				}
 			})
 			return err
@@ -197,24 +205,29 @@ type view struct {
 	status    *widget.Label
 	preview   int // layer being previewed, -1 = follow keyboard
 	nLayers   int
+	st        *Style // shared with key caps and the board layout
+	bg        *canvas.Rectangle
+	board     *fyne.Container
 }
 
 func newView(store *state.Store, opts Options) *view {
-	v := &view{store: store, opts: opts, preview: -1}
+	st := opts.Style
+	v := &view{store: store, opts: opts, preview: -1, st: &st}
 	geo := store.Geometry()
 	objs := make([]fyne.CanvasObject, len(geo.Keys))
 	for i := range geo.Keys {
-		v.caps = append(v.caps, newKeyCap())
+		v.caps = append(v.caps, newKeyCap(v.st))
 		objs[i] = v.caps[i]
 	}
-	board := container.New(&boardLayout{geo: geo, minUnit: 34}, objs...)
+	board := container.New(&boardLayout{geo: geo, minUnit: 34, st: v.st}, objs...)
+	v.board = board
 
-	v.title = canvas.NewText("zsaview", colTextDim)
+	v.title = canvas.NewText("zsaview", st.TextDim.NRGBA)
 	v.title.TextSize = 13
-	v.layer = canvas.NewText("", colText)
+	v.layer = canvas.NewText("", st.Text.NRGBA)
 	v.layer.TextSize = 22
 	v.layer.TextStyle.Bold = true
-	v.swatch = canvas.NewRectangle(colPressed)
+	v.swatch = canvas.NewRectangle(color.Transparent)
 	v.swatch.CornerRadius = 4
 	v.swatch.SetMinSize(fyne.NewSize(14, 14))
 	v.swatchBox = container.NewCenter(v.swatch)
@@ -225,6 +238,7 @@ func newView(store *state.Store, opts Options) *view {
 	v.status = widget.NewLabel("")
 	v.status.TextStyle.Monospace = true
 	v.status.Truncation = fyne.TextTruncateEllipsis
+	v.bg = canvas.NewRectangle(color.Transparent)
 
 	header := container.NewVBox(
 		container.NewHBox(v.swatchBox, container.NewVBox(v.layer, v.title)),
@@ -239,10 +253,7 @@ func newView(store *state.Store, opts Options) *view {
 		if !o.ShowSwatch {
 			v.opts.Swatch = SwatchOff
 		}
-		bg := colBackground
-		bg.A = uint8(o.BgAlpha * 255)
-		backdrop := canvas.NewRectangle(bg)
-		backdrop.CornerRadius = 14 * s
+		v.bg.CornerRadius = 14 * s
 		var top fyne.CanvasObject
 		switch {
 		case o.ShowName:
@@ -250,15 +261,38 @@ func newView(store *state.Store, opts Options) *view {
 		case o.ShowSwatch:
 			top = container.NewHBox(v.swatchBox)
 		}
-		v.root = container.NewStack(backdrop, container.NewPadded(container.NewBorder(top, nil, nil, nil, board)))
+		v.root = container.NewStack(v.bg, container.NewPadded(container.NewBorder(top, nil, nil, nil, board)))
+		v.applyStyle()
 		return v
 	}
 	content := container.NewBorder(
 		container.NewPadded(header),
 		v.status, nil, nil,
 		container.NewPadded(board))
-	v.root = container.NewStack(canvas.NewRectangle(colBackground), content)
+	v.root = container.NewStack(v.bg, content)
+	v.applyStyle()
 	return v
+}
+
+// setStyle switches the theme of a live view.
+func (v *view) setStyle(s Style) {
+	*v.st = s
+	v.applyStyle()
+	v.board.Refresh()
+	v.refresh()
+}
+
+func (v *view) applyStyle() {
+	bg := v.st.Background.NRGBA
+	if v.opts.Overlay.Enabled {
+		bg.A = uint8(float64(bg.A) * v.opts.Overlay.BgAlpha)
+	}
+	v.bg.FillColor = bg
+	v.bg.Refresh()
+	v.title.Color = v.st.TextDim.NRGBA
+	v.title.Refresh()
+	v.layer.Color = v.st.Text.NRGBA
+	v.layer.Refresh()
 }
 
 func (v *view) onEvent(e state.Event) {
@@ -292,7 +326,7 @@ func (v *view) refresh() {
 		v.layer.Text += "  (preview)"
 	}
 	v.layer.Refresh()
-	if c, ok := swatchColor(v.opts.Swatch, shown.Index, shown.Color, v.opts.LayerColors); ok {
+	if c, ok := swatchColor(v.opts.Swatch, shown.Index, shown.Color, v.opts.LayerColors, v.st.LayerPalette); ok {
 		v.swatch.FillColor = c
 		v.swatch.Refresh()
 		v.swatchBox.Show()
@@ -354,6 +388,7 @@ func (v *view) refresh() {
 type boardLayout struct {
 	geo     *keyboard.Geometry
 	minUnit float32 // minimum size of one key unit
+	st      *Style
 }
 
 func (l *boardLayout) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -377,7 +412,7 @@ func (l *boardLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	unit := min(size.Width/float32(l.geo.Width), size.Height/float32(l.geo.Height))
 	offX := (size.Width - unit*float32(l.geo.Width)) / 2
 	offY := (size.Height - unit*float32(l.geo.Height)) / 2
-	gap := unit * 0.06
+	gap := unit * l.st.KeyGap
 	for i, o := range objs {
 		k := l.geo.Keys[i]
 		o.Move(fyne.NewPos(offX+float32(k.X)*unit+gap/2, offY+float32(k.Y)*unit+gap/2))
@@ -388,16 +423,18 @@ func (l *boardLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 // keyCap is a single key: background, tap label and optional hold label.
 type keyCap struct {
 	widget.BaseWidget
+	st        *Style
 	bg, glow  *canvas.Rectangle
 	tap, hold *canvas.Text
 }
 
-func newKeyCap() *keyCap {
+func newKeyCap(st *Style) *keyCap {
 	k := &keyCap{
-		bg:   canvas.NewRectangle(colKey),
+		st:   st,
+		bg:   canvas.NewRectangle(color.Transparent),
 		glow: canvas.NewRectangle(color.Transparent),
-		tap:  canvas.NewText("", colText),
-		hold: canvas.NewText("", colHold),
+		tap:  canvas.NewText("", color.Transparent),
+		hold: canvas.NewText("", color.Transparent),
 	}
 	k.tap.Alignment = fyne.TextAlignCenter
 	k.hold.Alignment = fyne.TextAlignCenter
@@ -406,25 +443,27 @@ func newKeyCap() *keyCap {
 }
 
 func (k *keyCap) set(v state.KeyView) {
-	bg, fg, hold := colKey, colText, colHold
+	st := k.st
+	bg, fg, hold, border := st.Key, st.Text, st.HoldText, st.KeyBorder
 	if v.LayerSwitch {
-		bg = colKeyLayer
+		bg = st.KeyLayer
 	}
 	if v.Transparent {
-		fg = colTextDim
+		fg = st.TextDim
 	}
 	if v.Pressed {
-		bg, fg, hold = colPressed, colTextOnHot, colTextOnHot
+		bg, fg, hold, border = st.KeyPressed, st.TextPressed, st.TextPressed, st.KeyPressedBorder
 	}
-	glow, ok := parseHex(v.Color)
-	if ok {
+	k.glow.FillColor = color.Transparent
+	if glow, ok := parseHex(v.Color); ok && st.KeyGlow {
 		k.glow.FillColor = glow
-	} else {
-		k.glow.FillColor = color.Transparent
 	}
-	k.bg.FillColor = bg
-	k.tap.Text, k.tap.Color = v.Tap, fg
-	k.hold.Text, k.hold.Color = v.Hold, hold
+	k.bg.FillColor = bg.NRGBA
+	k.bg.StrokeColor = border.NRGBA
+	k.bg.StrokeWidth = st.KeyBorderWidth
+	k.tap.Text, k.tap.Color = v.Tap, fg.NRGBA
+	k.tap.TextStyle.Bold = st.BoldTap
+	k.hold.Text, k.hold.Color = v.Hold, hold.NRGBA
 	k.Refresh()
 }
 
@@ -441,14 +480,14 @@ func fitText(t *canvas.Text, size float32, maxW float32) {
 
 func (r *keyCapRenderer) Layout(s fyne.Size) {
 	k := r.k
-	k.bg.CornerRadius = s.Height * 0.14
+	k.bg.CornerRadius = min(s.Width, s.Height) * k.st.KeyRadius
 	k.bg.Resize(s)
 	k.glow.Resize(fyne.NewSize(s.Width*0.5, max(2, s.Height*0.05)))
 	k.glow.Move(fyne.NewPos(s.Width*0.25, s.Height*0.06))
 
 	maxW := s.Width * 0.88
-	fitText(k.tap, s.Height*0.30, maxW)
-	fitText(k.hold, s.Height*0.17, maxW)
+	fitText(k.tap, s.Height*k.st.TapSize, maxW)
+	fitText(k.hold, s.Height*k.st.HoldSize, maxW)
 	tapH := fyne.MeasureText("M", k.tap.TextSize, k.tap.TextStyle).Height
 	holdH := fyne.MeasureText("M", k.hold.TextSize, k.hold.TextStyle).Height
 	tapY := (s.Height - tapH) / 2

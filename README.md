@@ -83,6 +83,45 @@ The colour square before the layer name shows the layer's colour. Configure it w
 - `oryx`: shown only when the layer has a colour in Oryx.
 - `off`: never shown.
 
+### Themes
+
+`--theme` takes a built-in preset (`dark`, the default, `light`, `nord` or `contrast`) or a JSON file.
+A theme file only needs the fields it changes. Everything else comes from the preset named in `extends`,
+which defaults to `dark`. Unknown fields and out-of-range values are rejected.
+
+```sh
+zsaview themes                          # list presets
+zsaview theme nord > my-theme.json      # start from a full preset
+./zsaview --theme my-theme.json
+zsaview set-theme my-theme.json         # apply or reload on the running instance (window or overlay)
+```
+
+```json
+{
+  "extends": "nord",
+  "key_border": "#88c0d0",
+  "key_border_width": 2,
+  "key_radius": 0,
+  "key_gap": 0,
+  "key_pressed": "#bf616a",
+  "bold_tap": true
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `background` | window background; in overlay mode, the backdrop behind the keys (opacity is multiplied by `--overlay-bg`) |
+| `text`, `text_dim`, `hold_text` | tap labels and layer name; transparent keys and subtitles; hold labels |
+| `key`, `key_layer`, `key_pressed`, `text_pressed` | key fill; layer-switch key fill; held key fill; labels on held keys |
+| `key_border`, `key_pressed_border`, `key_border_width` | key outline colours and width in pixels (`0` = no border) |
+| `key_radius`, `key_gap` | corner radius (0–0.5 of key size) and gap between keys (0–0.4 of a key unit) |
+| `tap_size`, `hold_size`, `bold_tap` | label heights as a fraction of key size, and bold tap labels |
+| `key_glow` | show each key's Oryx glow colour as a small strip |
+| `layer_palette` | fallback colours for `--layer-swatch palette`; `--layer-colors` still overrides them |
+
+Colours are `#rrggbb`, `#rrggbbaa`, `#rgb` or `transparent`. Light backgrounds switch Fyne's buttons and
+labels to their light variant automatically.
+
 ## Query from the shell
 
 ```sh

@@ -32,8 +32,9 @@ func TestSwatchColor(t *testing.T) {
 		{SwatchPalette, "", 1, 0x123456, true},        // custom fallback
 		{SwatchPalette, "", 9, 0xa3be8c, true},        // palette wraps
 	}
+	dark, _ := Preset("dark")
 	for _, c := range cases {
-		got, shown := swatchColor(c.mode, c.layer, c.oryx, cust)
+		got, shown := swatchColor(c.mode, c.layer, c.oryx, cust, dark.LayerPalette)
 		if shown != c.shown || (shown && got != rgb(c.want)) {
 			t.Errorf("%+v: got %v shown=%v", c, got, shown)
 		}

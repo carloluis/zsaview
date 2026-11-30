@@ -136,8 +136,8 @@ func (a *App) Reload() error {
 	return nil
 }
 
-// SetUI exposes window actions (show, hide, toggle, quit) to the CLI.
-func (a *App) SetUI(fn func(action string) error) { a.srv.SetUI(fn) }
+// SetUI exposes window actions (show, hide, toggle, theme, quit) to the CLI.
+func (a *App) SetUI(fn func(action, arg string) error) { a.srv.SetUI(fn) }
 
 func (a *App) Close() {
 	a.cancel()

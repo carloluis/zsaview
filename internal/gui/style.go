@@ -1,0 +1,200 @@
+package gui
+
+import (
+	"encoding/json"
+	"fmt"
+	"image/color"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Color is a JSON hex color: "#rrggbb", "#rrggbbaa", "#rgb" or "transparent".
+type Color struct{ color.NRGBA }
+
+func hex(v uint32) Color { return Color{rgb(v)} }
+
+func ParseColor(s string) (Color, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "transparent" || s == "none" {
+		return Color{}, nil
+	}
+	h := strings.TrimPrefix(s, "#")
+	if len(h) == 3 {
+		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+	}
+	if len(h) == 6 {
+		h += "ff"
+	}
+	v, err := strconv.ParseUint(h, 16, 32)
+	if len(h) != 8 || err != nil {
+		return Color{}, fmt.Errorf("bad color %q (want #rrggbb, #rrggbbaa, #rgb or transparent)", s)
+	}
+	return Color{color.NRGBA{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}}, nil
+}
+
+func (c Color) String() string {
+	if c.A == 0xff {
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+	}
+	return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A)
+}
+
+func (c Color) MarshalJSON() ([]byte, error) { return json.Marshal(c.String()) }
+
+func (c *Color) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	p, err := ParseColor(s)
+	*c = p
+	return err
+}
+
+// Style is the visual theme. Sizes are fractions of a key's size, so they
+// scale with the window.
+type Style struct {
+	Extends string `json:"extends,omitempty"` // preset to start from (theme files only)
+
+	Background Color `json:"background"` // window / overlay backdrop
+	Text       Color `json:"text"`       // tap labels and layer name
+	TextDim    Color `json:"text_dim"`   // transparent keys, subtitles
+	HoldText   Color `json:"hold_text"`  // hold labels
+
+	Key         Color `json:"key"`          // key fill
+	KeyLayer    Color `json:"key_layer"`    // fill of layer-switch keys
+	KeyPressed  Color `json:"key_pressed"`  // fill of held keys
+	TextPressed Color `json:"text_pressed"` // labels on held keys
+
+	KeyBorder        Color   `json:"key_border"`
+	KeyPressedBorder Color   `json:"key_pressed_border"`
+	KeyBorderWidth   float32 `json:"key_border_width"` // in pixels; 0 = none
+
+	KeyRadius float32 `json:"key_radius"` // corner radius, 0-0.5 of key size
+	KeyGap    float32 `json:"key_gap"`    // space between keys, 0-0.4 of a key unit
+	TapSize   float32 `json:"tap_size"`   // tap label height, 0.1-0.6 of key size
+	HoldSize  float32 `json:"hold_size"`  // hold label height, 0.05-0.4 of key size
+	BoldTap   bool    `json:"bold_tap"`   // bold tap labels
+	KeyGlow   bool    `json:"key_glow"`   // show Oryx per-key glow colors as a strip
+
+	LayerPalette []Color `json:"layer_palette"` // swatch fallback colors per layer (palette mode)
+}
+
+var presets = map[string]Style{
+	"dark": {
+		Background: hex(0x1b1d22), Text: hex(0xeceff4), TextDim: hex(0x6c727d), HoldText: hex(0x9aa5b1),
+		Key: hex(0x2c3038), KeyLayer: hex(0x2f4058), KeyPressed: hex(0xf5a623), TextPressed: hex(0x1b1d22),
+		KeyRadius: 0.14, KeyGap: 0.06, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
+		LayerPalette: []Color{hex(0x5e81ac), hex(0xa3be8c), hex(0xebcb8b), hex(0xd08770),
+			hex(0xb48ead), hex(0x88c0d0), hex(0xbf616a), hex(0x8fbcbb)},
+	},
+	"light": {
+		Background: hex(0xf4f5f7), Text: hex(0x1f2328), TextDim: hex(0xa0a6ad), HoldText: hex(0x5b636b),
+		Key: hex(0xffffff), KeyLayer: hex(0xdbe7f7), KeyPressed: hex(0x2f81f7), TextPressed: hex(0xffffff),
+		KeyBorder: hex(0xd0d4d9), KeyPressedBorder: hex(0x1f6feb), KeyBorderWidth: 1,
+		KeyRadius: 0.14, KeyGap: 0.07, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
+		LayerPalette: []Color{hex(0x2f81f7), hex(0x2da44e), hex(0xbf8700), hex(0xcf222e),
+			hex(0x8250df), hex(0x1b7c83), hex(0xbc4c00), hex(0x57606a)},
+	},
+	"nord": {
+		Background: hex(0x2e3440), Text: hex(0xeceff4), TextDim: hex(0x616e88), HoldText: hex(0x81a1c1),
+		Key: hex(0x3b4252), KeyLayer: hex(0x434c5e), KeyPressed: hex(0x88c0d0), TextPressed: hex(0x2e3440),
+		KeyBorder: hex(0x4c566a), KeyPressedBorder: hex(0x8fbcbb), KeyBorderWidth: 1,
+		KeyRadius: 0.2, KeyGap: 0.08, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
+		LayerPalette: []Color{hex(0x5e81ac), hex(0xa3be8c), hex(0xebcb8b), hex(0xd08770),
+			hex(0xb48ead), hex(0x88c0d0), hex(0xbf616a), hex(0x8fbcbb)},
+	},
+	"contrast": {
+		Background: hex(0x000000), Text: hex(0xffffff), TextDim: hex(0x8a8a8a), HoldText: hex(0xffd60a),
+		Key: hex(0x000000), KeyLayer: hex(0x001d4a), KeyPressed: hex(0xffd60a), TextPressed: hex(0x000000),
+		KeyBorder: hex(0xffffff), KeyPressedBorder: hex(0xffd60a), KeyBorderWidth: 2,
+		KeyRadius: 0.06, KeyGap: 0.08, TapSize: 0.34, HoldSize: 0.19, BoldTap: true,
+		LayerPalette: []Color{hex(0xffffff), hex(0x00e5ff), hex(0xffd60a), hex(0xff4d6d),
+			hex(0x7cff6b), hex(0xc77dff), hex(0xff9e00), hex(0x4dabf7)},
+	},
+}
+
+// ThemeNames lists the built-in presets.
+func ThemeNames() []string {
+	names := make([]string, 0, len(presets))
+	for n := range presets {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Preset returns a copy of a built-in theme.
+func Preset(name string) (Style, bool) {
+	s, ok := presets[name]
+	s.LayerPalette = slices.Clone(s.LayerPalette)
+	return s, ok
+}
+
+// LoadStyle resolves a preset name or a JSON theme file. Fields missing from
+// a file are inherited from its "extends" preset (default: dark).
+func LoadStyle(nameOrPath string) (Style, error) {
+	if nameOrPath == "" {
+		nameOrPath = "dark"
+	}
+	if s, ok := Preset(nameOrPath); ok {
+		return s, nil
+	}
+	b, err := os.ReadFile(nameOrPath)
+	if err != nil {
+		return Style{}, fmt.Errorf("theme %q is neither a preset (%s) nor a readable file: %w",
+			nameOrPath, strings.Join(ThemeNames(), ", "), err)
+	}
+	var head struct {
+		Extends string `json:"extends"`
+	}
+	if err := json.Unmarshal(b, &head); err != nil {
+		return Style{}, fmt.Errorf("%s: %w", nameOrPath, err)
+	}
+	if head.Extends == "" {
+		head.Extends = "dark"
+	}
+	s, ok := Preset(head.Extends)
+	if !ok {
+		return Style{}, fmt.Errorf("%s: unknown preset %q in \"extends\"", nameOrPath, head.Extends)
+	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		return Style{}, fmt.Errorf("%s: %w", nameOrPath, err)
+	}
+	return s, s.Validate()
+}
+
+func (s Style) Validate() error {
+	check := func(name string, v, lo, hi float32) error {
+		if v < lo || v > hi {
+			return fmt.Errorf("theme: %s must be within %g..%g, got %g", name, lo, hi, v)
+		}
+		return nil
+	}
+	for _, err := range []error{
+		check("key_radius", s.KeyRadius, 0, 0.5),
+		check("key_gap", s.KeyGap, 0, 0.4),
+		check("tap_size", s.TapSize, 0.1, 0.6),
+		check("hold_size", s.HoldSize, 0.05, 0.4),
+		check("key_border_width", s.KeyBorderWidth, 0, 10),
+	} {
+		if err != nil {
+			return err
+		}
+	}
+	if len(s.LayerPalette) == 0 {
+		return fmt.Errorf("theme: layer_palette must not be empty")
+	}
+	return nil
+}
+
+// isLight reports whether the background is light, so Fyne widgets
+// (buttons, labels) use the matching variant.
+func (s Style) isLight() bool {
+	c := s.Background
+	return 0.299*float64(c.R)+0.587*float64(c.G)+0.114*float64(c.B) > 140
+}

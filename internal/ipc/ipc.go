@@ -22,6 +22,7 @@ type Request struct {
 	Layer *int   `json:"layer,omitempty"`
 	Kind  string `json:"kind,omitempty"`
 	Key   int    `json:"key,omitempty"`
+	Arg   string `json:"arg,omitempty"`
 }
 
 type Response struct {
@@ -46,11 +47,11 @@ type Server struct {
 	Ctl    device.Controller
 	Reload func() error
 	ln     net.Listener
-	ui     atomic.Pointer[func(action string) error]
+	ui     atomic.Pointer[func(action, arg string) error]
 }
 
-// SetUI registers the handler for window actions (show, hide, toggle, quit).
-func (s *Server) SetUI(fn func(action string) error) { s.ui.Store(&fn) }
+// SetUI registers the handler for window actions (show, hide, toggle, theme, quit).
+func (s *Server) SetUI(fn func(action, arg string) error) { s.ui.Store(&fn) }
 
 // Listen binds the socket, refusing to steal it from a live instance.
 func (s *Server) Listen(path string) error {
@@ -175,7 +176,7 @@ func (s *Server) dispatch(req Request) (any, error) {
 		if fn == nil {
 			return nil, errors.New("no window (running --headless)")
 		}
-		return nil, (*fn)(req.Kind)
+		return nil, (*fn)(req.Kind, req.Arg)
 	}
 	return nil, fmt.Errorf("unknown command %q", req.Cmd)
 }

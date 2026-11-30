@@ -1,0 +1,215 @@
+// Package ipc exposes the store over a Unix socket using newline-delimited
+// JSON, so the running app can be queried from a shell.
+package ipc
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"time"
+
+	"zsaview/internal/device"
+	"zsaview/internal/state"
+)
+
+type Request struct {
+	Cmd   string `json:"cmd"`
+	Layer *int   `json:"layer,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	Key   int    `json:"key,omitempty"`
+}
+
+type Response struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+	Data  any    `json:"data,omitempty"`
+}
+
+// Commands handled by the server; "watch" streams events instead of replying once.
+var Commands = []string{"status", "device", "layer", "layers", "keys", "layout", "pressed",
+	"watch", "set-layer", "reload", "inject"}
+
+func DefaultSocket() string {
+	if p := os.Getenv("ZSAVIEW_SOCKET"); p != "" {
+		return p
+	}
+	return filepath.Join(os.TempDir(), "zsaview.sock")
+}
+
+type Server struct {
+	Store  *state.Store
+	Ctl    device.Controller
+	Reload func() error
+	ln     net.Listener
+}
+
+// Listen binds the socket, refusing to steal it from a live instance.
+func (s *Server) Listen(path string) error {
+	if c, err := net.DialTimeout("unix", path, 300*time.Millisecond); err == nil {
+		c.Close()
+		return fmt.Errorf("another zsaview is already serving %s", path)
+	}
+	_ = os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	_ = os.Chmod(path, 0o600)
+	s.ln = ln
+	go s.serve()
+	return nil
+}
+
+func (s *Server) Close() {
+	if s.ln != nil {
+		path := s.ln.Addr().String()
+		s.ln.Close()
+		_ = os.Remove(path)
+	}
+}
+
+func (s *Server) serve() {
+	for {
+		c, err := s.ln.Accept()
+		if err != nil {
+			return
+		}
+		go s.handle(c)
+	}
+}
+
+func (s *Server) handle(c net.Conn) {
+	defer c.Close()
+	sc := bufio.NewScanner(c)
+	enc := json.NewEncoder(c)
+	for sc.Scan() {
+		var req Request
+		if err := json.Unmarshal(sc.Bytes(), &req); err != nil {
+			_ = enc.Encode(Response{Error: "bad request: " + err.Error()})
+			continue
+		}
+		if req.Cmd == "watch" {
+			s.watch(c, enc)
+			return
+		}
+		data, err := s.dispatch(req)
+		resp := Response{OK: err == nil, Data: data}
+		if err != nil {
+			resp.Error = err.Error()
+		}
+		if enc.Encode(resp) != nil {
+			return
+		}
+	}
+}
+
+func (s *Server) watch(c net.Conn, enc *json.Encoder) {
+	ch, cancel := s.Store.Subscribe()
+	defer cancel()
+	closed := make(chan struct{})
+	go func() { // detect client hang-up
+		_, _ = c.Read(make([]byte, 1))
+		close(closed)
+	}()
+	for {
+		select {
+		case e, ok := <-ch:
+			if !ok || enc.Encode(e) != nil {
+				return
+			}
+		case <-closed:
+			return
+		}
+	}
+}
+
+func (s *Server) dispatch(req Request) (any, error) {
+	layer := -1
+	if req.Layer != nil {
+		layer = *req.Layer
+	}
+	switch req.Cmd {
+	case "status":
+		return s.Store.Snapshot(), nil
+	case "device":
+		return s.Store.Device(), nil
+	case "layer":
+		return s.Store.Layer(), nil
+	case "layers":
+		return s.Store.Layers(), nil
+	case "pressed":
+		return s.Store.Pressed(), nil
+	case "keys":
+		n, keys := s.Store.Keys(layer)
+		return map[string]any{"layer": n, "keys": keys}, nil
+	case "layout":
+		l, info := s.Store.Layout()
+		return map[string]any{"info": info, "layout": l}, nil
+	case "set-layer":
+		if req.Layer == nil {
+			return nil, errors.New("layer required")
+		}
+		return nil, s.Ctl.SetLayer(*req.Layer)
+	case "reload":
+		if s.Reload == nil {
+			return nil, errors.New("reload not supported")
+		}
+		return nil, s.Reload()
+	case "inject":
+		a := req.Key
+		if req.Layer != nil {
+			a = *req.Layer
+		}
+		return nil, s.Ctl.Inject(req.Kind, a, 0)
+	}
+	return nil, fmt.Errorf("unknown command %q", req.Cmd)
+}
+
+// Call sends one request and returns the raw JSON data of the response.
+func Call(socket string, req Request) (json.RawMessage, error) {
+	c, err := net.DialTimeout("unix", socket, time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("zsaview is not running (socket %s): %w", socket, err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+	if err := json.NewEncoder(c).Encode(req); err != nil {
+		return nil, err
+	}
+	var resp struct {
+		OK    bool            `json:"ok"`
+		Error string          `json:"error"`
+		Data  json.RawMessage `json:"data"`
+	}
+	if err := json.NewDecoder(c).Decode(&resp); err != nil {
+		return nil, err
+	}
+	if !resp.OK {
+		return nil, errors.New(resp.Error)
+	}
+	return resp.Data, nil
+}
+
+// Watch streams events (raw JSON lines) to fn until it returns false or the
+// connection drops.
+func Watch(socket string, fn func(line []byte) bool) error {
+	c, err := net.DialTimeout("unix", socket, time.Second)
+	if err != nil {
+		return fmt.Errorf("zsaview is not running (socket %s): %w", socket, err)
+	}
+	defer c.Close()
+	if err := json.NewEncoder(c).Encode(Request{Cmd: "watch"}); err != nil {
+		return err
+	}
+	sc := bufio.NewScanner(c)
+	for sc.Scan() {
+		if !fn(sc.Bytes()) {
+			return nil
+		}
+	}
+	return sc.Err()
+}

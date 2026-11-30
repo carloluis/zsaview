@@ -1,0 +1,61 @@
+package layout
+
+import (
+	"encoding/json"
+	"runtime"
+	"testing"
+)
+
+func TestParseRef(t *testing.T) {
+	cases := map[string]Ref{
+		"Q5rEz":       {"Q5rEz", "latest"},
+		"Q5rEz/KE6Vl": {"Q5rEz", "KE6Vl"},
+		"https://configure.zsa.io/voyager/layouts/Q5rEz/KE6Vl/0": {"Q5rEz", "KE6Vl"},
+		"https://configure.zsa.io/voyager/layouts/Q5rEz/latest":  {"Q5rEz", "latest"},
+	}
+	for in, want := range cases {
+		got, err := ParseRef(in)
+		if err != nil || got != want {
+			t.Errorf("ParseRef(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	if _, err := ParseRef(""); err == nil {
+		t.Error("expected error for empty ref")
+	}
+}
+
+func TestActionLabel(t *testing.T) {
+	gui := "Win"
+	if runtime.GOOS == "darwin" {
+		gui = "Cmd"
+	}
+	layer := 3
+	titles := func(i int) string { return map[int]string{3: "Nav"}[i] }
+	cases := []struct {
+		json string
+		want string
+	}{
+		{`{"code":"KC_A"}`, "A"},
+		{`{"code":"KC_F12"}`, "F12"},
+		{`{"code":"KC_BSPC"}`, "Bksp"},
+		{`{"code":"KC_C","modifiers":{"leftGui":true}}`, gui + "+C"},
+		{`{"code":"KC_MEDIA_PLAY_PAUSE"}`, "Play"},
+		{`{"code":"KC_SOME_NEW_THING"}`, "Some new thing"},
+		{`{"code":"OSM","modifier":"KC_LEFT_SHIFT"}`, "OSM Shift"},
+		{`{"code":"ST_MACRO_0","macro":{"actions":[]}}`, "Macro"},
+		{`{"code":"KC_X","macro":null}`, "X"},
+	}
+	for _, c := range cases {
+		var a Action
+		if err := json.Unmarshal([]byte(c.json), &a); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.Label(titles); got != c.want {
+			t.Errorf("%s: got %q want %q", c.json, got, c.want)
+		}
+	}
+	mo := Action{Code: "MO", Layer: &layer}
+	if got := mo.Label(titles); got != "MO Nav" {
+		t.Errorf("MO label = %q", got)
+	}
+}

@@ -25,6 +25,14 @@ Run the app:
       --layout HASH|HASH/REV|URL  Oryx layout (default: detected from keyboard firmware)
       --layout-file PATH          load a saved layout JSON instead of Oryx
       --on-top                    keep the window above other windows
+      --overlay                   HUD mode: borderless, translucent, click-through, above all
+                                  apps and Spaces, no Dock icon (macOS); control it via the CLI
+      --overlay-opacity F         window opacity 0.1-1 (default 0.92)
+      --overlay-bg F              backdrop opacity behind the keys 0-1 (default 0.6)
+      --overlay-scale F           size multiplier 0.3-3 (default 1)
+      --overlay-pos X,Y           position in percent of the screen, 0,0 = bottom-left (default 50,2)
+      --overlay-fade DURATION     fade out after inactivity, e.g. 3s (default 0 = never)
+      --overlay-follow=false      stay on the main screen instead of following the focused app
       --layer-swatch MODE         header layer color square: palette (default; Oryx color,
                                   else a fixed per-layer color), oryx (only if set in Oryx), off
       --layer-colors 0=#hex,...   fallback colors per layer for --layer-swatch palette
@@ -45,6 +53,8 @@ Query a running instance (JSON on stdout):
 Control:
   zsaview set-layer N            switch the keyboard to layer N (Oryx SET_LAYER)
   zsaview reload                 re-fetch the layout from Oryx
+  zsaview show | hide | toggle   show/hide the window or overlay
+  zsaview quit                   quit the running instance
   zsaview inject layer N | keydown K | keyup K | tap K   (--sim only; K = key index 0-51)
 
 Diagnostics:
@@ -87,6 +97,14 @@ func run(args []string) error {
 	headless := fs.Bool("headless", false, "")
 	swatch := fs.String("layer-swatch", gui.SwatchPalette, "")
 	layerColors := fs.String("layer-colors", "", "")
+	ov := gui.DefaultOverlay()
+	fs.BoolVar(&ov.Enabled, "overlay", false, "")
+	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
+	fs.Float64Var(&ov.BgAlpha, "overlay-bg", ov.BgAlpha, "")
+	fs.Float64Var(&ov.Scale, "overlay-scale", ov.Scale, "")
+	fs.DurationVar(&ov.Fade, "overlay-fade", ov.Fade, "")
+	fs.BoolVar(&ov.Follow, "overlay-follow", ov.Follow, "")
+	pos := fs.String("overlay-pos", "50,2", "")
 	_ = fs.Parse(args)
 
 	if !slices.Contains(gui.SwatchModes, *swatch) {
@@ -95,6 +113,12 @@ func run(args []string) error {
 	colors, err := gui.ParseLayerColors(*layerColors)
 	if err != nil {
 		return fmt.Errorf("--layer-colors: %w", err)
+	}
+	if ov.PosX, ov.PosY, err = gui.ParseOverlayPos(*pos); err != nil {
+		return fmt.Errorf("--overlay-pos: %w", err)
+	}
+	if err := ov.Validate(); err != nil {
+		return err
 	}
 
 	a, err := app.Start(opts)
@@ -109,7 +133,8 @@ func run(args []string) error {
 		<-sig
 		return nil
 	}
-	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch, LayerColors: colors})
+	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,
+		LayerColors: colors, Overlay: ov, Control: a.SetUI})
 	return nil
 }
 
@@ -138,6 +163,8 @@ func client(cmd string, args []string) error {
 			return true
 		})
 	case "status", "device", "layer", "layers", "pressed", "layout", "reload":
+	case "show", "hide", "toggle", "quit":
+		req = ipc.Request{Cmd: "ui", Kind: cmd}
 	case "keys":
 		if len(args) > 0 {
 			n, err := intArg(0, "layer")

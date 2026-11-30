@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"zsaview/internal/device"
@@ -31,7 +32,7 @@ type Response struct {
 
 // Commands handled by the server; "watch" streams events instead of replying once.
 var Commands = []string{"status", "device", "layer", "layers", "keys", "layout", "pressed",
-	"watch", "set-layer", "reload", "inject"}
+	"watch", "set-layer", "reload", "inject", "ui"}
 
 func DefaultSocket() string {
 	if p := os.Getenv("ZSAVIEW_SOCKET"); p != "" {
@@ -45,7 +46,11 @@ type Server struct {
 	Ctl    device.Controller
 	Reload func() error
 	ln     net.Listener
+	ui     atomic.Pointer[func(action string) error]
 }
+
+// SetUI registers the handler for window actions (show, hide, toggle, quit).
+func (s *Server) SetUI(fn func(action string) error) { s.ui.Store(&fn) }
 
 // Listen binds the socket, refusing to steal it from a live instance.
 func (s *Server) Listen(path string) error {
@@ -165,6 +170,12 @@ func (s *Server) dispatch(req Request) (any, error) {
 			a = *req.Layer
 		}
 		return nil, s.Ctl.Inject(req.Kind, a, 0)
+	case "ui":
+		fn := s.ui.Load()
+		if fn == nil {
+			return nil, errors.New("no window (running --headless)")
+		}
+		return nil, (*fn)(req.Kind)
 	}
 	return nil, fmt.Errorf("unknown command %q", req.Cmd)
 }

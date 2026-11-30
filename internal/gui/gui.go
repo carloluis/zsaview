@@ -2,10 +2,16 @@
 package gui
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
+	"log"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -52,37 +58,131 @@ type Options struct {
 	Socket      string
 	Swatch      string // one of SwatchModes; empty = palette
 	LayerColors map[int]color.NRGBA
+	Overlay     OverlayOptions
+	// Control, if set, receives a handler for UI actions requested over the
+	// CLI: show, hide, toggle, quit.
+	Control func(handler func(action string) error)
 }
 
 // darkTheme pins the dark variant: the window paints its own dark background.
-type darkTheme struct{ fyne.Theme }
+// In overlay mode the window background is transparent.
+type darkTheme struct {
+	fyne.Theme
+	transparentBg bool
+}
 
 func (t darkTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+	if t.transparentBg && n == theme.ColorNameBackground {
+		return color.Transparent
+	}
 	return t.Theme.Color(n, theme.VariantDark)
 }
 
-// Run shows the window and blocks until it is closed.
+var doMain = fyne.Do
+
+// Run shows the window and blocks until it is closed (or SIGINT/SIGTERM).
 func Run(store *state.Store, opts Options) {
 	a := app.NewWithID("io.zsaview")
-	a.Settings().SetTheme(darkTheme{theme.DefaultTheme()})
-	w := a.NewWindow("zsaview")
+	a.Settings().SetTheme(darkTheme{Theme: theme.DefaultTheme(), transparentBg: opts.Overlay.Enabled})
 	v := newView(store, opts)
+
+	var w fyne.Window
+	if drv, ok := a.Driver().(desktop.Driver); ok && opts.Overlay.Enabled {
+		w = drv.CreateSplashWindow() // borderless from the start
+		w.SetTitle("zsaview overlay")
+	} else {
+		w = a.NewWindow("zsaview")
+	}
 	w.SetContent(v.root)
-	w.Resize(fyne.NewSize(960, 420))
-	if opts.OnTop {
+	if opts.Overlay.Enabled {
+		s := float32(opts.Overlay.Scale)
+		w.Resize(fyne.NewSize(700*s, 290*s))
+	} else {
+		w.Resize(fyne.NewSize(960, 420))
+	}
+	if opts.OnTop || opts.Overlay.Enabled {
 		if dw, ok := w.(desktop.Window); ok {
 			dw.RequestAlwaysOnTop()
 		}
 	}
+
+	visible := true
+	var fade *fader
+	if opts.Overlay.Enabled {
+		fade = &fader{native: newNativeOverlay(w), opts: opts.Overlay, visible: true}
+		a.Lifecycle().SetOnStarted(func() { setupOverlay(fade, 20) })
+	}
+	setVisible := func(on bool) {
+		visible = on
+		if fade != nil {
+			fade.setVisible(on)
+		} else if on {
+			w.Show()
+		} else {
+			w.Hide()
+		}
+	}
+	if opts.Control != nil {
+		opts.Control(func(action string) error {
+			var err error
+			fyne.DoAndWait(func() {
+				switch action {
+				case "show":
+					setVisible(true)
+				case "hide":
+					setVisible(false)
+				case "toggle":
+					setVisible(!visible)
+				case "quit":
+					// Let the CLI reply go out before the app exits.
+					time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
+				default:
+					err = fmt.Errorf("unknown ui action %q (show, hide, toggle, quit)", action)
+				}
+			})
+			return err
+		})
+	}
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sig)
+	go func() {
+		if _, ok := <-sig; ok {
+			fyne.Do(a.Quit)
+		}
+	}()
+
 	events, unsub := store.Subscribe()
 	defer unsub()
 	go func() {
 		for e := range events {
-			fyne.Do(func() { v.onEvent(e) })
+			fyne.Do(func() {
+				v.onEvent(e)
+				if fade != nil && (e.Type == "keydown" || e.Type == "layer") {
+					fade.activity()
+				}
+			})
 		}
 	}()
 	v.refresh()
 	w.ShowAndRun()
+}
+
+// setupOverlay applies native HUD properties once the native window exists.
+func setupOverlay(f *fader, retries int) {
+	transparent, err := f.native.setup(f.opts)
+	if errors.Is(err, errNotReady) && retries > 0 {
+		time.AfterFunc(100*time.Millisecond, func() { doMain(func() { setupOverlay(f, retries-1) }) })
+		return
+	}
+	if err != nil {
+		log.Printf("overlay: %v", err)
+	} else if !transparent {
+		log.Printf("overlay: per-pixel transparency unavailable; using window opacity only")
+	}
+	f.hidden = true
+	f.activity()
 }
 
 type view struct {
@@ -130,6 +230,19 @@ func newView(store *state.Store, opts Options) *view {
 	header := container.NewVBox(
 		container.NewHBox(v.swatchBox, container.NewVBox(v.layer, v.title)),
 		v.chips)
+	if opts.Overlay.Enabled {
+		// Compact HUD: layer name above the board on a translucent backdrop.
+		s := float32(opts.Overlay.Scale)
+		v.layer.TextSize = 15 * s
+		v.swatch.SetMinSize(fyne.NewSize(10*s, 10*s))
+		bg := colBackground
+		bg.A = uint8(opts.Overlay.BgAlpha * 255)
+		backdrop := canvas.NewRectangle(bg)
+		backdrop.CornerRadius = 14 * s
+		v.root = container.NewStack(backdrop, container.NewPadded(container.NewBorder(
+			container.NewHBox(v.swatchBox, v.layer), nil, nil, nil, board)))
+		return v
+	}
 	content := container.NewBorder(
 		container.NewPadded(header),
 		v.status, nil, nil,

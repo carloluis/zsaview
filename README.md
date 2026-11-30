@@ -36,6 +36,36 @@ go build -o zsaview .
 
 Click a layer button to preview it. The view snaps back on the next layer change from the keyboard.
 
+### Overlay mode
+
+`--overlay` shows the live layout as a HUD above every app, inspired by
+[zsa-layout-overlay](https://github.com/nestoralonsovina/zsa-layout-overlay). On macOS the window is:
+- borderless and translucent
+- click-through: clicks pass to the apps underneath
+- above full-screen apps and on every Space
+- missing from the Dock and Cmd-Tab, and never takes focus
+
+Because it can't be clicked, you control it from the shell:
+
+```sh
+./zsaview --overlay                                   # bottom-center, always visible
+./zsaview --overlay --overlay-fade 3s                 # fade out after 3 s without key/layer activity
+./zsaview --overlay --overlay-pos 100,0 --overlay-scale 0.6 --overlay-bg 0.3
+zsaview toggle                                        # hide/show (also: show, hide)
+zsaview quit
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--overlay-opacity` | `0.92` | whole-window opacity (0.1–1) |
+| `--overlay-bg` | `0.6` | backdrop opacity behind the keys (0–1) |
+| `--overlay-scale` | `1` | size multiplier (0.3–3), base size 700×290 |
+| `--overlay-pos` | `50,2` | X,Y in percent of the visible screen; `0,0` is bottom-left |
+| `--overlay-fade` | `0` | fade out after this much inactivity (`0` = never) |
+| `--overlay-follow` | `true` | move to the screen of the focused app |
+
+On other platforms the overlay is a borderless, always-on-top window that still receives clicks.
+
 The colour square before the layer name shows the layer's colour. Configure it with `--layer-swatch`:
 - `palette` (default): the layer's Oryx colour if set, otherwise a fixed colour per layer.
   Replace those fallback colours with `--layer-colors 0=#5e81ac,1=#a3be8c`.
@@ -53,6 +83,8 @@ zsaview pressed
 zsaview watch | jq -c 'select(.type=="layer")'   # stream events
 zsaview set-layer 2                # move the keyboard to layer 2
 zsaview reload                     # re-fetch the layout from Oryx
+zsaview show | hide | toggle       # window/overlay visibility
+zsaview quit                       # stop the running instance
 zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)
 ```

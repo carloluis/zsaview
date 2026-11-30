@@ -91,17 +91,17 @@ type Event struct {
 }
 
 type Store struct {
-	mu       sync.RWMutex
-	geo      *keyboard.Geometry
-	device   Device
-	layout   *layout.Layout
-	info     LayoutInfo
-	layer    int
-	pressed  map[[2]int]bool
-	presses  map[[2]int]int // [layer, key index]
-	stats    Stats
-	subs     map[int]chan Event
-	nextSub  int
+	mu      sync.RWMutex
+	geo     *keyboard.Geometry
+	device  Device
+	layout  *layout.Layout
+	info    LayoutInfo
+	layer   int
+	pressed map[[2]int]bool
+	presses map[[2]int]int // [layer, key index]
+	stats   Stats
+	subs    map[int]chan Event
+	nextSub int
 }
 
 func New(geo *keyboard.Geometry) *Store {

@@ -54,7 +54,7 @@ func Enumerate(vid, pid uint16) []DeviceInfo {
 	hidInit()
 	head := C.hid_enumerate(C.ushort(vid), C.ushort(pid))
 	defer C.hid_free_enumeration(head)
-	var out []DeviceInfo
+	out := []DeviceInfo{}
 	for p := head; p != nil; p = p.next {
 		out = append(out, DeviceInfo{
 			Path:      C.GoString(p.path),

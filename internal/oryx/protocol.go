@@ -39,20 +39,20 @@ const (
 
 // Keyboard → host events.
 const (
-	EvtFWVersion          byte = 0x00
-	EvtPairingInput       byte = 0x01
-	EvtPairingKeyInput    byte = 0x02
-	EvtPairingFailed      byte = 0x03
-	EvtPairingSuccess     byte = 0x04
-	EvtLayer              byte = 0x05
-	EvtKeyDown            byte = 0x06
-	EvtKeyUp              byte = 0x07
-	EvtRGBControl         byte = 0x08
-	EvtToggleSmartLayer   byte = 0x09
-	EvtTriggerSmartLayer  byte = 0x0A
-	EvtStatusLEDControl   byte = 0x0B
-	EvtProtocolVersion    byte = 0xFE
-	EvtError              byte = 0xFF
+	EvtFWVersion         byte = 0x00
+	EvtPairingInput      byte = 0x01
+	EvtPairingKeyInput   byte = 0x02
+	EvtPairingFailed     byte = 0x03
+	EvtPairingSuccess    byte = 0x04
+	EvtLayer             byte = 0x05
+	EvtKeyDown           byte = 0x06
+	EvtKeyUp             byte = 0x07
+	EvtRGBControl        byte = 0x08
+	EvtToggleSmartLayer  byte = 0x09
+	EvtTriggerSmartLayer byte = 0x0A
+	EvtStatusLEDControl  byte = 0x0B
+	EvtProtocolVersion   byte = 0xFE
+	EvtError             byte = 0xFF
 )
 
 type EventKind int

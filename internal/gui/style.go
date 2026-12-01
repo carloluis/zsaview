@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"image/color"
@@ -8,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"zsaview/internal/jsonc"
 )
 
 // Color is a JSON hex color: "#rrggbb", "#rrggbbaa", "#rgb" or "transparent".
@@ -150,27 +153,32 @@ func LoadStyle(nameOrPath string) (Style, error) {
 	return ParseStyle(nameOrPath, b)
 }
 
-// ParseStyle decodes a theme JSON document (from a file or inlined in the
-// config); source is only used in error messages.
+// ParseStyle decodes a theme document (JSON with comments and trailing
+// commas, from a file or inlined in the config); source is only used in
+// error messages. Unknown fields are errors: a theme is small, and a typo
+// would otherwise silently fall back to the preset's value.
 func ParseStyle(source string, b []byte) (Style, error) {
-	nameOrPath := source
+	std, err := jsonc.Standardize(b)
+	if err != nil {
+		return Style{}, fmt.Errorf("%s:%w", source, err)
+	}
 	var head struct {
 		Extends string `json:"extends"`
 	}
-	if err := json.Unmarshal(b, &head); err != nil {
-		return Style{}, fmt.Errorf("%s: %w", nameOrPath, err)
+	if err := json.Unmarshal(std, &head); err != nil {
+		return Style{}, fmt.Errorf("%s:%w", source, jsonc.Locate(b, err))
 	}
 	if head.Extends == "" {
 		head.Extends = "dark"
 	}
 	s, ok := Preset(head.Extends)
 	if !ok {
-		return Style{}, fmt.Errorf("%s: unknown preset %q in \"extends\"", nameOrPath, head.Extends)
+		return Style{}, fmt.Errorf("%s: unknown preset %q in \"extends\"", source, head.Extends)
 	}
-	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec := json.NewDecoder(bytes.NewReader(std))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&s); err != nil {
-		return Style{}, fmt.Errorf("%s: %w", nameOrPath, err)
+		return Style{}, fmt.Errorf("%s: %w", source, jsonc.Locate(b, err))
 	}
 	return s, s.Validate()
 }

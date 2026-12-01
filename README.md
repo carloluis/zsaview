@@ -87,7 +87,8 @@ The colour square before the layer name shows the layer's colour. Configure it w
 
 `--theme` takes a built-in preset (`dark`, the default, `light`, `nord` or `contrast`) or a JSON file.
 A theme file only needs the fields it changes. Everything else comes from the preset named in `extends`,
-which defaults to `dark`. Unknown fields and out-of-range values are rejected.
+which defaults to `dark`. Comments and trailing commas are allowed, as in the config file. Unknown fields and
+out-of-range values are rejected: in a theme, a typo would otherwise silently keep the preset's value.
 
 ```sh
 zsaview themes                          # list presets
@@ -129,10 +130,12 @@ At startup zsaview reads `~/.config/zsaview/config.json`, or `$XDG_CONFIG_HOME/z
 ignored, but a missing `--config` file is an error.
 
 The keys are the `run` flag names without dashes. Values are strings, numbers or booleans. Durations are
-strings such as `"3s"`.
+strings such as `"3s"`. The file is JSON with comments: `//` and `/* */` comments and trailing commas are
+allowed.
 
-```json
+```jsonc
 {
+  // HUD in the top-right corner, keys only
   "overlay": true,
   "overlay-pos": "top-right",
   "overlay-scale": 0.7,
@@ -140,7 +143,7 @@ strings such as `"3s"`.
   "overlay-name": false,
   "layer-swatch": "oryx",
   "layout": "https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0",
-  "theme": { "extends": "nord", "key_border_width": 2 }
+  "theme": { "extends": "nord", "key_border_width": 2 }, /* inline theme */
 }
 ```
 
@@ -151,8 +154,11 @@ strings such as `"3s"`.
   directory, and `~` is expanded.
 - **`socket`:** query commands such as `zsaview status` also read it, so they find the running instance.
   `$ZSAVIEW_SOCKET` takes priority over the file.
-- **Validation:** unknown keys and invalid values are rejected with the file name in the error.
-- **Inspecting:** `zsaview config` shows which file is used and the settings it contains.
+- **Validation:** unknown keys only print a warning (`zsaview: warning: … ignoring unknown setting "cl"`),
+  so a typo or an outdated key doesn't stop the app. Invalid values for known settings are still errors,
+  and syntax errors report `file:line:column`.
+- **Inspecting:** `zsaview config` shows which file is used, the settings it contains and any unknown-key
+  warnings, so you can check a config without starting the app.
 
 ## Query from the shell
 
@@ -181,7 +187,8 @@ right half rows, then right thumbs (50, 51).
 
 ```
 main.go                  CLI entry (run + client commands)
-internal/config          JSON config file → run flags
+internal/config          config file (JSON with comments) → run flags
+internal/jsonc           comments / trailing commas → standard JSON, line:col errors
 internal/oryx            protocol encode/decode + hidapi cgo binding
 internal/device          USB session (pairing, reconnect) and simulator
 internal/keyboard        Voyager matrix → physical geometry

@@ -120,27 +120,31 @@ func main() {
 	}
 }
 
-func run(args []string) error {
-	cfgPath, explicit := config.PathFromArgs(args)
-	cfg, err := config.Load(cfgPath, explicit)
-	if err != nil {
-		return err
-	}
+// runFlags holds the values of the `run` flags.
+type runFlags struct {
+	opts                               app.Options
+	ov                                 gui.OverlayOptions
+	onTop, headless                    *bool
+	swatch, layerColors, themeArg, pos *string
+}
+
+// newRunFlags defines the `run` flags, which are also the config file keys.
+func newRunFlags() (*flag.FlagSet, *runFlags) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	fs.String("config", "", "")
-	var opts app.Options
+	r := &runFlags{ov: gui.DefaultOverlay()}
+	opts, ov := &r.opts, &r.ov
 	fs.StringVar(&opts.Layout, "layout", "", "")
 	fs.StringVar(&opts.LayoutFile, "layout-file", "", "")
 	fs.StringVar(&opts.Socket, "socket", ipc.DefaultSocket(), "")
 	fs.BoolVar(&opts.Sim, "sim", false, "")
 	fs.StringVar(&opts.Firmware, "sim-firmware", "", "")
-	onTop := fs.Bool("on-top", false, "")
-	headless := fs.Bool("headless", false, "")
-	swatch := fs.String("layer-swatch", gui.SwatchPalette, "")
-	layerColors := fs.String("layer-colors", "", "")
-	themeArg := fs.String("theme", "dark", "")
-	ov := gui.DefaultOverlay()
+	r.onTop = fs.Bool("on-top", false, "")
+	r.headless = fs.Bool("headless", false, "")
+	r.swatch = fs.String("layer-swatch", gui.SwatchPalette, "")
+	r.layerColors = fs.String("layer-colors", "", "")
+	r.themeArg = fs.String("theme", "dark", "")
 	fs.BoolVar(&ov.Enabled, "overlay", false, "")
 	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
 	fs.Float64Var(&ov.BgAlpha, "overlay-bg", ov.BgAlpha, "")
@@ -149,7 +153,17 @@ func run(args []string) error {
 	fs.BoolVar(&ov.Follow, "overlay-follow", ov.Follow, "")
 	fs.BoolVar(&ov.ShowName, "overlay-name", ov.ShowName, "")
 	fs.BoolVar(&ov.ShowSwatch, "overlay-swatch", ov.ShowSwatch, "")
-	pos := fs.String("overlay-pos", "bottom", "")
+	r.pos = fs.String("overlay-pos", "bottom", "")
+	return fs, r
+}
+
+func run(args []string) error {
+	cfgPath, explicit := config.PathFromArgs(args)
+	cfg, err := config.Load(cfgPath, explicit)
+	if err != nil {
+		return err
+	}
+	fs, r := newRunFlags()
 
 	// Precedence: command line > config file > defaults ($ZSAVIEW_SOCKET beats the file).
 	inlineTheme, hasInlineTheme := cfg.Object("theme")
@@ -160,10 +174,16 @@ func run(args []string) error {
 	if os.Getenv("ZSAVIEW_SOCKET") != "" {
 		skip = append(skip, "socket")
 	}
-	if err := cfg.Apply(fs, skip...); err != nil {
+	warnings, err := cfg.Apply(fs, skip...)
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, "zsaview: warning:", w)
+	}
+	if err != nil {
 		return err
 	}
 	_ = fs.Parse(args)
+	opts, ov := r.opts, r.ov
+	onTop, headless, swatch, layerColors, themeArg, pos := r.onTop, r.headless, r.swatch, r.layerColors, r.themeArg, r.pos
 
 	if !slices.Contains(gui.SwatchModes, *swatch) {
 		return fmt.Errorf("--layer-swatch: want one of %v, got %q", gui.SwatchModes, *swatch)
@@ -320,18 +340,24 @@ func wantsHelp(args []string) bool {
 	return false
 }
 
-// showConfig prints which config file is used and its settings.
+// showConfig prints which config file is used, its settings and warnings.
 func showConfig(args []string) error {
 	path, explicit := config.PathFromArgs(args)
 	cfg, err := config.Load(path, explicit)
 	if err != nil {
 		return err
 	}
+	fs, _ := newRunFlags()
+	warnings := cfg.Unknown(fs)
+	if warnings == nil {
+		warnings = []string{}
+	}
 	return printJSON(map[string]any{
 		"path":         path,
 		"default_path": config.DefaultPath(),
 		"loaded":       cfg.Path != "",
 		"settings":     cfg.Settings,
+		"warnings":     warnings,
 	})
 }
 

@@ -1,6 +1,7 @@
-// Package config loads the zsaview JSON config file. Its keys are the names
-// of the `zsaview run` flags, so every flag can be set from the file; flags
-// given on the command line still win.
+// Package config loads the zsaview config file: JSON with comments and
+// trailing commas allowed. Its keys are the names of the `zsaview run` flags,
+// so every flag can be set from the file; flags given on the command line
+// still win.
 package config
 
 import (
@@ -14,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"zsaview/internal/jsonc"
 )
 
 // File is a loaded config file.
@@ -72,8 +75,11 @@ func Load(path string, explicit bool) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	if err := json.Unmarshal(b, &f.Settings); err != nil {
-		return nil, fmt.Errorf("config %s: %w", path, err)
+	if err := jsonc.Unmarshal(b, &f.Settings); err != nil {
+		return nil, fmt.Errorf("config %s:%w", path, err)
+	}
+	if f.Settings == nil {
+		f.Settings = map[string]json.RawMessage{}
 	}
 	f.Path = path
 	return f, nil
@@ -134,29 +140,53 @@ func (f *File) Object(key string) ([]byte, bool) {
 
 // Apply sets flags in fs from the file. Call it before fs.Parse so the
 // command line overrides the file. skip lists keys handled by the caller
-// (e.g. object values); unknown keys are errors.
-func (f *File) Apply(fs *flag.FlagSet, skip ...string) error {
+// (e.g. object values). Unknown keys don't fail: they are returned as
+// warnings so a typo or an outdated key doesn't stop the app.
+func (f *File) Apply(fs *flag.FlagSet, skip ...string) (warnings []string, err error) {
+	for _, k := range f.keys() {
+		if slices.Contains(skip, k) {
+			continue
+		}
+		if !known(fs, k) {
+			warnings = append(warnings, f.unknownMsg(k))
+			continue
+		}
+		s, _, err := f.String(k)
+		if err != nil {
+			return warnings, err
+		}
+		if err := fs.Set(k, s); err != nil {
+			return warnings, fmt.Errorf("config %s: %q: %w", f.Path, k, err)
+		}
+	}
+	return warnings, nil
+}
+
+// Unknown returns warnings for keys that are not flags in fs.
+func (f *File) Unknown(fs *flag.FlagSet) []string {
+	var out []string
+	for _, k := range f.keys() {
+		if !known(fs, k) {
+			out = append(out, f.unknownMsg(k))
+		}
+	}
+	return out
+}
+
+func (f *File) keys() []string {
 	keys := make([]string, 0, len(f.Settings))
 	for k := range f.Settings {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	for _, k := range keys {
-		if slices.Contains(skip, k) {
-			continue
-		}
-		if k == "config" || fs.Lookup(k) == nil {
-			return fmt.Errorf("config %s: unknown setting %q", f.Path, k)
-		}
-		s, _, err := f.String(k)
-		if err != nil {
-			return err
-		}
-		if err := fs.Set(k, s); err != nil {
-			return fmt.Errorf("config %s: %q: %w", f.Path, k, err)
-		}
-	}
-	return nil
+	return keys
+}
+
+// "config" can't point at another config file from inside one.
+func known(fs *flag.FlagSet, k string) bool { return k != "config" && fs.Lookup(k) != nil }
+
+func (f *File) unknownMsg(k string) string {
+	return fmt.Sprintf("config %s: ignoring unknown setting %q", f.Path, k)
 }
 
 // FlagGiven reports whether args set the named flag on the command line.

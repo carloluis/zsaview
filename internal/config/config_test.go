@@ -60,7 +60,7 @@ func TestApplyThenCommandLineWins(t *testing.T) {
 	fade := fs.Duration("overlay-fade", 0, "")
 	theme := fs.String("theme", "dark", "")
 	lay := fs.String("layout", "", "")
-	if err := f.Apply(fs); err != nil {
+	if _, err := f.Apply(fs); err != nil {
 		t.Fatal(err)
 	}
 	if err := fs.Parse([]string{"--layout", "abc"}); err != nil {
@@ -82,21 +82,60 @@ func TestApplyErrors(t *testing.T) {
 	fs.Float64("overlay-scale", 1, "")
 	fs.String("theme", "dark", "")
 	for body, want := range map[string]string{
-		`{"overlay-scal": 1}`:       "unknown setting",
-		`{"overlay-scale": "big"}`:  "overlay-scale",
-		`{"overlay-scale": [1]}`:    "must be a string",
-		`{"config": "/other.json"}`: "unknown setting",
+		`{"overlay-scale": "big"}`: "overlay-scale",
+		`{"overlay-scale": [1]}`:   "must be a string",
 	} {
 		f, err := Load(write(t, body), true)
 		if err == nil {
-			err = f.Apply(fs)
+			_, err = f.Apply(fs)
 		}
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %q", body, err, want)
 		}
 	}
-	if _, err := Load(write(t, `{bad`), true); err == nil {
-		t.Error("invalid JSON must fail")
+	if _, err := Load(write(t, "{\n  \"a\": 1\n  \"b\": 2\n}"), true); err == nil ||
+		!strings.Contains(err.Error(), ":3:3:") {
+		t.Errorf("invalid JSON must fail with line:col, got %v", err)
+	}
+}
+
+func TestUnknownKeysWarnAndContinue(t *testing.T) {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	scale := fs.Float64("overlay-scale", 1, "")
+	f, err := Load(write(t, `{"cl": 1, "overlay-scale": 2, "config": "/x.json"}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings, err := f.Apply(fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *scale != 2 {
+		t.Errorf("known keys must still apply, got %v", *scale)
+	}
+	if len(warnings) != 2 || !strings.Contains(warnings[0], `"cl"`) || !strings.Contains(warnings[1], `"config"`) {
+		t.Errorf("want warnings for cl and config, got %q", warnings)
+	}
+	if got := f.Unknown(fs); len(got) != 2 {
+		t.Errorf("Unknown() = %q", got)
+	}
+}
+
+func TestCommentsAndTrailingCommas(t *testing.T) {
+	f, err := Load(write(t, `{
+  // window
+  "overlay-scale": 0.5, /* half size */
+  "layout": "https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0",
+  "theme": { "extends": "nord", }, // inline theme
+}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _, _ := f.String("layout"); s != "https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0" {
+		t.Errorf("URL with // must survive, got %q", s)
+	}
+	if obj, ok := f.Object("theme"); !ok || !strings.Contains(string(obj), "nord") {
+		t.Errorf("inline theme lost: %s", obj)
 	}
 }
 

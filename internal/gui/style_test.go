@@ -71,6 +71,17 @@ func TestLoadStyleInheritsFromExtends(t *testing.T) {
 	}
 }
 
+func TestLoadStyleAcceptsComments(t *testing.T) {
+	s, err := LoadStyle(writeTheme(t, `{
+  // softer borders
+  "extends": "light",
+  "key_border_width": 2, /* px */
+}`))
+	if err != nil || s.KeyBorderWidth != 2 {
+		t.Fatalf("theme with comments/trailing comma: %+v %v", s.KeyBorderWidth, err)
+	}
+}
+
 func TestLoadStyleRejectsBadFiles(t *testing.T) {
 	cases := map[string]string{
 		`{"extends":"nope"}`:   "unknown preset",

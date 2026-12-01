@@ -122,6 +122,38 @@ zsaview set-theme my-theme.json         # apply or reload on the running instanc
 Colours are `#rrggbb`, `#rrggbbaa`, `#rgb` or `transparent`. Light backgrounds switch Fyne's buttons and
 labels to their light variant automatically.
 
+## Configuration file
+
+At startup zsaview reads `~/.config/zsaview/config.json`, or `$XDG_CONFIG_HOME/zsaview/config.json` when
+`XDG_CONFIG_HOME` is set. Use `--config PATH` to read a different file instead. A missing default file is
+ignored, but a missing `--config` file is an error.
+
+The keys are the `run` flag names without dashes. Values are strings, numbers or booleans. Durations are
+strings such as `"3s"`.
+
+```json
+{
+  "overlay": true,
+  "overlay-pos": "top-right",
+  "overlay-scale": 0.7,
+  "overlay-fade": "4s",
+  "overlay-name": false,
+  "layer-swatch": "oryx",
+  "layout": "https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0",
+  "theme": { "extends": "nord", "key_border_width": 2 }
+}
+```
+
+- **Precedence:** command-line flags override the config file, which overrides the built-in defaults.
+  For example, `zsaview --overlay=false` opens the normal window even with the config above.
+- **`theme`:** a preset name, a path to a theme file, or an inline theme object as shown.
+- **Relative paths** in `theme`, `layout-file` and `socket` are resolved against the config file's
+  directory, and `~` is expanded.
+- **`socket`:** query commands such as `zsaview status` also read it, so they find the running instance.
+  `$ZSAVIEW_SOCKET` takes priority over the file.
+- **Validation:** unknown keys and invalid values are rejected with the file name in the error.
+- **Inspecting:** `zsaview config` shows which file is used and the settings it contains.
+
 ## Query from the shell
 
 ```sh
@@ -139,7 +171,8 @@ zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)
 ```
 
-The socket is `$ZSAVIEW_SOCKET`, or `$TMPDIR/zsaview.sock` if that is unset. Every command accepts `--socket PATH`.
+The socket is `$ZSAVIEW_SOCKET`, then the config file's `socket`, then `$TMPDIR/zsaview.sock`.
+Every command accepts `--socket PATH` and `--config PATH`.
 
 Key indices are Oryx order (`k00`–`k51`): left half rows top to bottom, then left thumbs (24, 25),
 right half rows, then right thumbs (50, 51).
@@ -148,6 +181,7 @@ right half rows, then right thumbs (50, 51).
 
 ```
 main.go                  CLI entry (run + client commands)
+internal/config          JSON config file → run flags
 internal/oryx            protocol encode/decode + hidapi cgo binding
 internal/device          USB session (pairing, reconnect) and simulator
 internal/keyboard        Voyager matrix → physical geometry

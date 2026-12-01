@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"zsaview/internal/app"
+	"zsaview/internal/config"
 	"zsaview/internal/gui"
 	"zsaview/internal/ipc"
 	"zsaview/internal/oryx"
@@ -23,6 +24,8 @@ const usage = `zsaview — live keyboard layout viewer for ZSA Voyager (Oryx raw
 
 Run the app:
   zsaview [run] [flags]          open the window (default)
+      --config PATH               config file (default ~/.config/zsaview/config.json; keys are
+                                  these flag names, command-line flags override it)
       --layout HASH|HASH/REV|URL  Oryx layout (default: detected from keyboard firmware)
       --layout-file PATH          load a saved layout JSON instead of Oryx
       --on-top                    keep the window above other windows
@@ -61,11 +64,12 @@ Control:
   zsaview show | hide | toggle   show/hide the window or overlay
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
   zsaview quit                   quit the running instance
+  zsaview inject layer N | keydown K | keyup K | tap K   (--sim only; K = key index 0-51)
 
-Themes (no running instance needed):
+Themes and config (no running instance needed):
   zsaview themes                 list built-in theme presets
   zsaview theme [NAME]           print a preset as JSON, a starting point for a custom theme
-  zsaview inject layer N | keydown K | keyup K | tap K   (--sim only; K = key index 0-51)
+  zsaview config [--config PATH] show which config file is used and its settings
 
 Diagnostics:
   zsaview devices                list ZSA HID interfaces (no running instance needed)
@@ -98,6 +102,8 @@ func main() {
 			break
 		}
 		err = printJSON(st)
+	case "config":
+		err = showConfig(args)
 	default:
 		err = client(cmd, args)
 	}
@@ -108,8 +114,14 @@ func main() {
 }
 
 func run(args []string) error {
+	cfgPath, explicit := config.PathFromArgs(args)
+	cfg, err := config.Load(cfgPath, explicit)
+	if err != nil {
+		return err
+	}
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
+	fs.String("config", "", "")
 	var opts app.Options
 	fs.StringVar(&opts.Layout, "layout", "", "")
 	fs.StringVar(&opts.LayoutFile, "layout-file", "", "")
@@ -131,6 +143,19 @@ func run(args []string) error {
 	fs.BoolVar(&ov.ShowName, "overlay-name", ov.ShowName, "")
 	fs.BoolVar(&ov.ShowSwatch, "overlay-swatch", ov.ShowSwatch, "")
 	pos := fs.String("overlay-pos", "bottom", "")
+
+	// Precedence: command line > config file > defaults ($ZSAVIEW_SOCKET beats the file).
+	inlineTheme, hasInlineTheme := cfg.Object("theme")
+	var skip []string
+	if hasInlineTheme {
+		skip = append(skip, "theme")
+	}
+	if os.Getenv("ZSAVIEW_SOCKET") != "" {
+		skip = append(skip, "socket")
+	}
+	if err := cfg.Apply(fs, skip...); err != nil {
+		return err
+	}
 	_ = fs.Parse(args)
 
 	if !slices.Contains(gui.SwatchModes, *swatch) {
@@ -146,7 +171,12 @@ func run(args []string) error {
 	if err := ov.Validate(); err != nil {
 		return err
 	}
-	style, err := gui.LoadStyle(*themeArg)
+	var style gui.Style
+	if hasInlineTheme && !config.FlagGiven(args, "theme") {
+		style, err = gui.ParseStyle(cfg.Path+" (theme)", inlineTheme)
+	} else {
+		style, err = gui.LoadStyle(*themeArg)
+	}
 	if err != nil {
 		return err
 	}
@@ -169,8 +199,20 @@ func run(args []string) error {
 }
 
 func client(cmd string, args []string) error {
+	cfgPath, explicit := config.PathFromArgs(args)
+	cfg, err := config.Load(cfgPath, explicit)
+	if err != nil {
+		return err
+	}
+	defSocket := ipc.DefaultSocket()
+	if s, ok, err := cfg.String("socket"); err != nil {
+		return err
+	} else if ok && os.Getenv("ZSAVIEW_SOCKET") == "" {
+		defSocket = s
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
-	socket := fs.String("socket", ipc.DefaultSocket(), "control socket")
+	socket := fs.String("socket", defSocket, "control socket")
+	fs.String("config", "", "config file")
 	_ = fs.Parse(args)
 	args = fs.Args()
 
@@ -243,6 +285,21 @@ func client(cmd string, args []string) error {
 		return printJSON(map[string]bool{"ok": true})
 	}
 	return printJSON(data)
+}
+
+// showConfig prints which config file is used and its settings.
+func showConfig(args []string) error {
+	path, explicit := config.PathFromArgs(args)
+	cfg, err := config.Load(path, explicit)
+	if err != nil {
+		return err
+	}
+	return printJSON(map[string]any{
+		"path":         path,
+		"default_path": config.DefaultPath(),
+		"loaded":       cfg.Path != "",
+		"settings":     cfg.Settings,
+	})
 }
 
 func printJSON(v any) error {

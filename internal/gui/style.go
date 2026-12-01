@@ -147,6 +147,13 @@ func LoadStyle(nameOrPath string) (Style, error) {
 		return Style{}, fmt.Errorf("theme %q is neither a preset (%s) nor a readable file: %w",
 			nameOrPath, strings.Join(ThemeNames(), ", "), err)
 	}
+	return ParseStyle(nameOrPath, b)
+}
+
+// ParseStyle decodes a theme JSON document (from a file or inlined in the
+// config); source is only used in error messages.
+func ParseStyle(source string, b []byte) (Style, error) {
+	nameOrPath := source
 	var head struct {
 		Extends string `json:"extends"`
 	}

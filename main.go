@@ -79,6 +79,11 @@ Diagnostics:
 
 func main() {
 	args := os.Args[1:]
+	// Help never depends on the config file or a running instance.
+	if wantsHelp(args) {
+		fmt.Print(usage)
+		return
+	}
 	cmd := "run"
 	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
 		cmd, args = args[0], args[1:]
@@ -87,7 +92,7 @@ func main() {
 	switch cmd {
 	case "run":
 		err = run(args)
-	case "help", "-h", "--help":
+	case "help":
 		fmt.Print(usage)
 	case "devices":
 		err = printJSON(oryx.Enumerate(oryx.VendorID, 0))
@@ -300,6 +305,19 @@ func client(cmd string, args []string) error {
 		return printJSON(map[string]bool{"ok": true})
 	}
 	return printJSON(data)
+}
+
+// wantsHelp reports whether -h, -help or --help appears before "--".
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "-h", "-help", "--help":
+			return true
+		}
+	}
+	return false
 }
 
 // showConfig prints which config file is used and its settings.

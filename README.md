@@ -166,7 +166,7 @@ zsaview watch | jq -c 'select(.type=="layer")'   # stream events
 zsaview set-layer 2                # move the keyboard to layer 2
 zsaview reload                     # re-fetch the layout from Oryx
 zsaview show | hide | toggle       # window/overlay visibility
-zsaview quit                       # stop the running instance
+zsaview quit                       # stop the running instance (window, overlay or --headless)
 zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)
 ```

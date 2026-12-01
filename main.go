@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync"
 	"syscall"
+	"time"
 
 	"zsaview/internal/app"
 	"zsaview/internal/config"
@@ -190,7 +192,20 @@ func run(args []string) error {
 		fmt.Fprintf(os.Stderr, "zsaview: serving %s (Ctrl-C to quit)\n", opts.Socket)
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-		<-sig
+		quit := make(chan struct{})
+		var once sync.Once
+		a.SetUI(func(action, _ string) error {
+			if action != "quit" {
+				return fmt.Errorf("no window (running --headless); only quit is supported")
+			}
+			// Let the CLI reply go out before shutting down.
+			time.AfterFunc(100*time.Millisecond, func() { once.Do(func() { close(quit) }) })
+			return nil
+		})
+		select {
+		case <-sig:
+		case <-quit:
+		}
 		return nil
 	}
 	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,

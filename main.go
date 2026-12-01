@@ -71,7 +71,7 @@ Control:
 Themes and config (no running instance needed):
   zsaview themes                 list built-in theme presets
   zsaview theme [NAME]           print a preset as JSON, a starting point for a custom theme
-  zsaview config [--config PATH] show which config file is used and its settings
+  zsaview config                 show the config file in use and its settings (honours --config PATH)
 
 Diagnostics:
   zsaview devices                list ZSA HID interfaces (no running instance needed)

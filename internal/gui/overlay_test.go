@@ -103,3 +103,23 @@ func TestParseOverlayUpdateValidatesMergedOptions(t *testing.T) {
 		t.Fatal("invalid scale should fail")
 	}
 }
+
+func TestFaderSetOptionsAppliesOpacityAndKeepsOptsOnError(t *testing.T) {
+	n := &fakeNative{}
+	f := &fader{native: n, opts: OverlayOptions{Opacity: 0.9}, visible: true}
+	if err := f.setOptions(OverlayOptions{Opacity: 0.5}); err != nil {
+		t.Fatal(err)
+	}
+	if f.opts.Opacity != 0.5 || n.alphas[len(n.alphas)-1] != 0.5 {
+		t.Fatalf("opts=%+v alphas=%v", f.opts, n.alphas)
+	}
+	failing := &failingNative{fakeNative: n}
+	f.native = failing
+	if err := f.setOptions(OverlayOptions{Opacity: 0.2}); err == nil || f.opts.Opacity != 0.5 {
+		t.Fatalf("failed update must not change opts: err=%v opts=%+v", err, f.opts)
+	}
+}
+
+type failingNative struct{ *fakeNative }
+
+func (failingNative) setOptions(OverlayOptions) error { return errNotReady }

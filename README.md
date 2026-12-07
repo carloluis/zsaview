@@ -83,7 +83,7 @@ Overlay properties can be updated while the app is running with
 `name`, or `swatch`. Boolean values accept `true` or `false`, and invalid
 updates are rejected without changing the running overlay.
 
-On other platforms the overlay is a borderless, always-on-top window that still receives clicks.
+`pos` and `follow` only take effect on macOS. On other platforms the overlay is a borderless, always-on-top window that still receives clicks.
 
 The colour square before the layer name shows the layer's colour. Configure it with `--layer-swatch`:
 - `palette` (default): the layer's Oryx colour if set, otherwise a fixed colour per layer.

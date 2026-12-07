@@ -190,13 +190,13 @@ func ParseOverlayPos(s string) (x, y float64, err error) {
 func (o OverlayOptions) Validate() error {
 	switch {
 	case o.Opacity < 0.1 || o.Opacity > 1:
-		return fmt.Errorf("--overlay-opacity must be within 0.1..1")
+		return fmt.Errorf("overlay opacity must be within 0.1..1")
 	case o.BgAlpha < 0 || o.BgAlpha > 1:
-		return fmt.Errorf("--overlay-bg must be within 0..1")
+		return fmt.Errorf("overlay bg must be within 0..1")
 	case o.Scale < 0.3 || o.Scale > 3:
-		return fmt.Errorf("--overlay-scale must be within 0.3..3")
+		return fmt.Errorf("overlay scale must be within 0.3..3")
 	case o.Fade < 0:
-		return fmt.Errorf("--overlay-fade must not be negative")
+		return fmt.Errorf("overlay fade must not be negative")
 	}
 	return nil
 }
@@ -255,14 +255,14 @@ func (f *fader) setVisible(v bool) {
 }
 
 func (f *fader) setOptions(o OverlayOptions) error {
+	if err := f.native.setOptions(o); err != nil {
+		return err
+	}
 	if f.timer != nil {
 		f.timer.Stop()
 		f.timer = nil
 	}
 	f.opts = o
-	if err := f.native.setOptions(o); err != nil {
-		return err
-	}
 	if f.visible {
 		f.hidden = false
 		f.native.setAlpha(o.Opacity, 120*time.Millisecond)

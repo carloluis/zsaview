@@ -150,10 +150,13 @@ func Run(store *state.Store, opts Options) {
 						}
 						var next OverlayOptions
 						if next, err = update.Apply(v.opts.Overlay); err == nil {
-							v.setOverlay(next)
-							w.SetContent(v.root)
-							w.Resize(overlaySize(store.Geometry(), next))
-							err = fade.setOptions(next)
+							if err = fade.setOptions(next); err == nil {
+								v.setOverlay(next)
+								w.SetContent(v.root)
+								w.Resize(overlaySize(store.Geometry(), next))
+								// The resize lands after this call; reposition once the new size is applied.
+								fyne.Do(func() { _ = fade.native.setOptions(next) })
+							}
 						}
 					}
 				case "quit":

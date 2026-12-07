@@ -33,6 +33,7 @@ type fakeNative struct {
 }
 
 func (f *fakeNative) setup(OverlayOptions) (bool, error)  { return true, nil }
+func (f *fakeNative) setOptions(OverlayOptions) error     { return nil }
 func (f *fakeNative) setAlpha(a float64, _ time.Duration) { f.alphas = append(f.alphas, a) }
 func (f *fakeNative) setVisible(v bool)                   { f.visible = v }
 
@@ -73,5 +74,32 @@ func TestOverlaySizeDropsHeader(t *testing.T) {
 	bare := overlaySize(keyboard.Voyager, o)
 	if bare.Width != full.Width || bare.Height >= full.Height {
 		t.Fatalf("header-less overlay should be shorter: full=%v bare=%v", full, bare)
+	}
+}
+
+func TestParseOverlayUpdate(t *testing.T) {
+	u, err := ParseOverlayUpdate([]string{
+		"pos=top-right", "scale=0.6", "fade=3s", "opacity=0.8", "follow=false",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := u.Apply(DefaultOverlay())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.PosX != 0.99 || o.PosY != 0.98 || o.Scale != 0.6 || o.Fade != 3*time.Second ||
+		o.Opacity != 0.8 || o.Follow {
+		t.Fatalf("unexpected overlay options: %+v", o)
+	}
+}
+
+func TestParseOverlayUpdateValidatesMergedOptions(t *testing.T) {
+	u, err := ParseOverlayUpdate([]string{"scale=0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.Apply(DefaultOverlay()); err == nil {
+		t.Fatal("invalid scale should fail")
 	}
 }

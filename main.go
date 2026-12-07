@@ -65,6 +65,8 @@ Control:
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
+  zsaview set-overlay NAME=VALUE [, ...]
+                                 update a live overlay (pos, scale, fade, opacity, bg, follow, name, swatch)
   zsaview quit                   quit the running instance
   zsaview inject layer N | keydown K | keyup K | tap K   (--sim only; K = key index 0-51)
 
@@ -286,6 +288,16 @@ func client(cmd string, args []string) error {
 			arg, _ = filepath.Abs(arg) // the server may run in another directory
 		}
 		req = ipc.Request{Cmd: "ui", Kind: "theme", Arg: arg}
+	case "set-overlay":
+		update, err := gui.ParseOverlayUpdate(args)
+		if err != nil {
+			return err
+		}
+		arg, err := json.Marshal(update)
+		if err != nil {
+			return err
+		}
+		req = ipc.Request{Cmd: "ui", Kind: "overlay", Arg: string(arg)}
 	case "keys":
 		if len(args) > 0 {
 			n, err := intArg(0, "layer")

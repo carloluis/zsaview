@@ -2,6 +2,7 @@
 package gui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/color"
@@ -140,11 +141,26 @@ func Run(store *state.Store, opts Options) {
 						setAppTheme(s)
 						v.setStyle(s)
 					}
+				case "overlay":
+					var update OverlayUpdate
+					if err = json.Unmarshal([]byte(arg), &update); err == nil {
+						if fade == nil {
+							err = errors.New("overlay updates require --overlay mode")
+							break
+						}
+						var next OverlayOptions
+						if next, err = update.Apply(v.opts.Overlay); err == nil {
+							v.setOverlay(next)
+							w.SetContent(v.root)
+							w.Resize(overlaySize(store.Geometry(), next))
+							err = fade.setOptions(next)
+						}
+					}
 				case "quit":
 					// Let the CLI reply go out before the app exits.
 					time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 				default:
-					err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, quit)", action)
+					err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, overlay, quit)", action)
 				}
 			})
 			return err
@@ -250,18 +266,8 @@ func newView(store *state.Store, opts Options) *view {
 		board.Layout.(*boardLayout).minUnit = 10 // let small scales shrink the window
 		v.layer.TextSize = 15 * s
 		v.swatch.SetMinSize(fyne.NewSize(10*s, 10*s))
-		if !o.ShowSwatch {
-			v.opts.Swatch = SwatchOff
-		}
 		v.bg.CornerRadius = 14 * s
-		var top fyne.CanvasObject
-		switch {
-		case o.ShowName:
-			top = container.NewHBox(v.swatchBox, v.layer)
-		case o.ShowSwatch:
-			top = container.NewHBox(v.swatchBox)
-		}
-		v.root = container.NewStack(v.bg, container.NewPadded(container.NewBorder(top, nil, nil, nil, board)))
+		v.root = v.overlayRoot()
 		v.applyStyle()
 		return v
 	}
@@ -272,6 +278,30 @@ func newView(store *state.Store, opts Options) *view {
 	v.root = container.NewStack(v.bg, content)
 	v.applyStyle()
 	return v
+}
+
+func (v *view) overlayRoot() fyne.CanvasObject {
+	var top fyne.CanvasObject
+	switch {
+	case v.opts.Overlay.ShowName:
+		top = container.NewHBox(v.swatchBox, v.layer)
+	case v.opts.Overlay.ShowSwatch:
+		top = container.NewHBox(v.swatchBox)
+	}
+	return container.NewStack(v.bg, container.NewPadded(
+		container.NewBorder(top, nil, nil, nil, v.board)))
+}
+
+func (v *view) setOverlay(o OverlayOptions) {
+	v.opts.Overlay = o
+	s := float32(o.Scale)
+	v.layer.TextSize = 15 * s
+	v.swatch.SetMinSize(fyne.NewSize(10*s, 10*s))
+	v.bg.CornerRadius = 14 * s
+	v.root = v.overlayRoot()
+	v.applyStyle()
+	v.board.Refresh()
+	v.refresh()
 }
 
 // setStyle switches the theme of a live view.
@@ -326,7 +356,11 @@ func (v *view) refresh() {
 		v.layer.Text += "  (preview)"
 	}
 	v.layer.Refresh()
-	if c, ok := swatchColor(v.opts.Swatch, shown.Index, shown.Color, v.opts.LayerColors, v.st.LayerPalette); ok {
+	swatchMode := v.opts.Swatch
+	if v.opts.Overlay.Enabled && !v.opts.Overlay.ShowSwatch {
+		swatchMode = SwatchOff
+	}
+	if c, ok := swatchColor(swatchMode, shown.Index, shown.Color, v.opts.LayerColors, v.st.LayerPalette); ok {
 		v.swatch.FillColor = c
 		v.swatch.Refresh()
 		v.swatchBox.Show()

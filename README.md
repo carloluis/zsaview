@@ -61,6 +61,8 @@ Because it can't be clicked, you control it from the shell:
 ./zsaview --overlay --overlay-pos top-right --overlay-scale 0.6 --overlay-bg 0.3
 ./zsaview --overlay --overlay-name=false --overlay-swatch=false   # keys only, smallest footprint
 zsaview toggle                                        # hide/show (also: show, hide)
+zsaview set-overlay pos=top-left scale=0.6            # update without restarting
+zsaview set-overlay fade=3s bg=0.3                    # combine any overlay properties
 zsaview quit
 ```
 
@@ -74,6 +76,12 @@ zsaview quit
 | `--overlay-swatch` | `true` | show the layer colour square (colour rules from `--layer-swatch`). With both off, the header row is removed and the overlay shrinks to the keyboard |
 | `--overlay-fade` | `0` | fade out after this much inactivity (`0` = never) |
 | `--overlay-follow` | `true` | move to the screen of the focused app |
+
+Overlay properties can be updated while the app is running with
+`zsaview set-overlay NAME=VALUE ...`. `NAME` may omit the `overlay-` prefix:
+`pos` (`position`), `scale`, `fade`, `opacity`, `bg` (`background`), `follow`,
+`name`, or `swatch`. Boolean values accept `true` or `false`, and invalid
+updates are rejected without changing the running overlay.
 
 On other platforms the overlay is a borderless, always-on-top window that still receives clicks.
 
@@ -172,6 +180,7 @@ zsaview watch | jq -c 'select(.type=="layer")'   # stream events
 zsaview set-layer 2                # move the keyboard to layer 2
 zsaview reload                     # re-fetch the layout from Oryx
 zsaview show | hide | toggle       # window/overlay visibility
+zsaview set-overlay pos=top-right scale=0.7 fade=3s
 zsaview quit                       # stop the running instance (window, overlay or --headless)
 zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)

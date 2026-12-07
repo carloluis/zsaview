@@ -33,6 +33,127 @@ func DefaultOverlay() OverlayOptions {
 		ShowName: true, ShowSwatch: true}
 }
 
+// OverlayUpdate is a partial runtime update. Pointer fields distinguish an
+// omitted setting from values such as false and zero.
+type OverlayUpdate struct {
+	Opacity    *float64       `json:"opacity,omitempty"`
+	BgAlpha    *float64       `json:"bg,omitempty"`
+	Scale      *float64       `json:"scale,omitempty"`
+	PosX       *float64       `json:"pos_x,omitempty"`
+	PosY       *float64       `json:"pos_y,omitempty"`
+	Fade       *time.Duration `json:"fade,omitempty"`
+	Follow     *bool          `json:"follow,omitempty"`
+	ShowName   *bool          `json:"name,omitempty"`
+	ShowSwatch *bool          `json:"swatch,omitempty"`
+}
+
+// ParseOverlayUpdate parses NAME=VALUE arguments accepted by set-overlay.
+func ParseOverlayUpdate(args []string) (OverlayUpdate, error) {
+	var u OverlayUpdate
+	if len(args) == 0 {
+		return u, errors.New("missing update (for example: pos=top-right scale=0.6)")
+	}
+	for _, arg := range args {
+		name, value, ok := strings.Cut(arg, "=")
+		if !ok || name == "" || value == "" {
+			return u, fmt.Errorf("invalid update %q (want NAME=VALUE)", arg)
+		}
+		name = strings.TrimPrefix(strings.ToLower(name), "overlay-")
+		parseBool := func() (*bool, error) {
+			v, err := strconv.ParseBool(value)
+			if err != nil {
+				return nil, err
+			}
+			return &v, nil
+		}
+		switch name {
+		case "opacity":
+			v, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return u, fmt.Errorf("%s: %w", name, err)
+			}
+			u.Opacity = &v
+		case "bg", "background":
+			v, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return u, fmt.Errorf("%s: %w", name, err)
+			}
+			u.BgAlpha = &v
+		case "scale":
+			v, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return u, fmt.Errorf("%s: %w", name, err)
+			}
+			u.Scale = &v
+		case "pos", "position":
+			x, y, err := ParseOverlayPos(value)
+			if err != nil {
+				return u, err
+			}
+			u.PosX, u.PosY = &x, &y
+		case "fade":
+			v, err := time.ParseDuration(value)
+			if err != nil {
+				return u, fmt.Errorf("fade: %w", err)
+			}
+			u.Fade = &v
+		case "follow":
+			v, err := parseBool()
+			if err != nil {
+				return u, fmt.Errorf("follow: %w", err)
+			}
+			u.Follow = v
+		case "name":
+			v, err := parseBool()
+			if err != nil {
+				return u, fmt.Errorf("name: %w", err)
+			}
+			u.ShowName = v
+		case "swatch":
+			v, err := parseBool()
+			if err != nil {
+				return u, fmt.Errorf("swatch: %w", err)
+			}
+			u.ShowSwatch = v
+		default:
+			return u, fmt.Errorf("unknown overlay property %q", name)
+		}
+	}
+	return u, nil
+}
+
+// Apply merges an update into o and validates the resulting configuration.
+func (u OverlayUpdate) Apply(o OverlayOptions) (OverlayOptions, error) {
+	if u.Opacity != nil {
+		o.Opacity = *u.Opacity
+	}
+	if u.BgAlpha != nil {
+		o.BgAlpha = *u.BgAlpha
+	}
+	if u.Scale != nil {
+		o.Scale = *u.Scale
+	}
+	if u.PosX != nil {
+		o.PosX = *u.PosX
+	}
+	if u.PosY != nil {
+		o.PosY = *u.PosY
+	}
+	if u.Fade != nil {
+		o.Fade = *u.Fade
+	}
+	if u.Follow != nil {
+		o.Follow = *u.Follow
+	}
+	if u.ShowName != nil {
+		o.ShowName = *u.ShowName
+	}
+	if u.ShowSwatch != nil {
+		o.ShowSwatch = *u.ShowSwatch
+	}
+	return o, o.Validate()
+}
+
 // Named overlay positions, as X,Y fractions of the free screen area
 // (0,0 = bottom-left), with a small inset from the edges.
 var overlayPositions = map[string][2]float64{
@@ -85,6 +206,7 @@ type nativeOverlay interface {
 	// setup applies HUD window properties; transparent reports whether
 	// per-pixel transparency is active (otherwise only window opacity applies).
 	setup(o OverlayOptions) (transparent bool, err error)
+	setOptions(o OverlayOptions) error
 	setAlpha(alpha float64, duration time.Duration)
 	setVisible(visible bool)
 }
@@ -130,4 +252,21 @@ func (f *fader) setVisible(v bool) {
 		f.hidden = true // force alpha restore + restart the fade timer
 		f.activity()
 	}
+}
+
+func (f *fader) setOptions(o OverlayOptions) error {
+	if f.timer != nil {
+		f.timer.Stop()
+		f.timer = nil
+	}
+	f.opts = o
+	if err := f.native.setOptions(o); err != nil {
+		return err
+	}
+	if f.visible {
+		f.hidden = false
+		f.native.setAlpha(o.Opacity, 120*time.Millisecond)
+		f.activity()
+	}
+	return nil
 }

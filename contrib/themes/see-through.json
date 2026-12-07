@@ -1,0 +1,21 @@
+// Overlay theme: hollow, outlined keys over a clear backdrop so text behind
+// stays readable. Legibility comes from bold labels and bright outlines
+// instead of opaque fills. Use with --overlay-bg 0 and --overlay-opacity 1.
+{
+  "extends": "dark",
+  "background": "#00000000",
+  "key": "#1b1d2238",
+  "key_layer": "#5e81ac40",
+  "key_border": "#eceff4d9",
+  "key_border_width": 2,
+  "key_pressed": "#f5a623e6",
+  "key_pressed_border": "#ffffff",
+  "key_gap": 0.14,
+  "key_radius": 0.2,
+  "text": "#ffffff",
+  "text_dim": "#c8cdd6",
+  "hold_text": "#e3e7ee",
+  "bold_tap": true,
+  "tap_size": 0.34,
+  "key_glow": false
+}

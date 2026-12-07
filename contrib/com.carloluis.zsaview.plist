@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.carloluis.zsaview</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/carloluis.perez/.local/bin/zsaview</string>
+		<string>--overlay</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/carloluis.perez/Library/Logs/zsaview.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/carloluis.perez/Library/Logs/zsaview.log</string>
+</dict>
+</plist>

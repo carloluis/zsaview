@@ -1,0 +1,213 @@
+package gui
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"log"
+	"math"
+	"strconv"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
+
+	"zsaview/internal/state"
+)
+
+var (
+	trayScales  = []float64{0.6, 0.8, 1, 1.25, 1.5, 2}
+	trayBgs     = []float64{0, 0.3, 0.6, 0.85, 1}
+	trayFades   = []time.Duration{0, 3 * time.Second, 5 * time.Second, 10 * time.Second}
+	trayNoColor = color.NRGBA{R: 0x8a, G: 0x8f, B: 0x98, A: 0xff}
+)
+
+// tray is the menu bar icon: it shows the current layer and exposes the same
+// actions as the CLI. All methods must run on the Fyne main goroutine.
+type tray struct {
+	app          desktop.App
+	v            *view
+	handle       func(action, arg string) error
+	applyOverlay func(OverlayUpdate) error
+	overlay      bool
+	visible      func() bool
+	theme        func() string
+
+	// root is updated in place: Fyne re-applies the first menu it was given
+	// once the status item exists, which must not restore stale entries.
+	root *fyne.Menu
+
+	iconLayer int
+	iconColor color.NRGBA
+	hasIcon   bool
+}
+
+func (t *tray) update() {
+	snap := t.v.store.Snapshot()
+	c, ok := swatchColor(t.v.opts.Swatch, snap.Layer.Index, snap.Layer.Color, t.v.opts.LayerColors, t.v.st.LayerPalette)
+	if !ok {
+		c = trayNoColor
+	}
+	if t.root == nil {
+		t.root = fyne.NewMenu("zsaview")
+	}
+	t.root.Items = t.menuItems(snap.Layer)
+	t.app.SetSystemTrayMenu(t.root)
+	if !t.hasIcon || t.iconLayer != snap.Layer.Index || t.iconColor != c {
+		t.hasIcon, t.iconLayer, t.iconColor = true, snap.Layer.Index, c
+		t.app.SetSystemTrayIcon(fyne.NewStaticResource("layer.png", layerIcon(snap.Layer.Index, c)))
+	}
+}
+
+func (t *tray) item(label string, checked bool, f func() error) *fyne.MenuItem {
+	it := fyne.NewMenuItem(label, func() {
+		fyne.Do(func() {
+			if err := f(); err != nil {
+				log.Printf("tray: %v", err)
+			}
+			t.update()
+		})
+	})
+	it.Checked = checked
+	return it
+}
+
+func (t *tray) setOverlay(f func(u *OverlayUpdate)) func() error {
+	return func() error {
+		var u OverlayUpdate
+		f(&u)
+		return t.applyOverlay(u)
+	}
+}
+
+func submenu(label string, items ...*fyne.MenuItem) *fyne.MenuItem {
+	it := fyne.NewMenuItem(label, nil)
+	it.ChildMenu = fyne.NewMenu(label, items...)
+	return it
+}
+
+func (t *tray) menuItems(layer state.LayerInfo) []*fyne.MenuItem {
+	name := layer.Title
+	if name == "" {
+		name = fmt.Sprintf("Layer %d", layer.Index)
+	}
+	head := fyne.NewMenuItem(fmt.Sprintf("%d · %s", layer.Index, name), nil)
+	head.Disabled = true
+
+	label := "Show window"
+	if t.overlay {
+		label = "Show overlay"
+	}
+	items := []*fyne.MenuItem{
+		head,
+		fyne.NewMenuItemSeparator(),
+		t.item(label, t.visible(), func() error { return t.handle("toggle", "") }),
+	}
+
+	var themes []*fyne.MenuItem
+	for _, n := range ThemeNames() {
+		themes = append(themes, t.item(n, n == t.theme(), func() error { return t.handle("theme", n) }))
+	}
+	items = append(items, submenu("Theme", themes...))
+
+	if t.overlay {
+		o := t.v.opts.Overlay
+		var pos []*fyne.MenuItem
+		for _, n := range OverlayPositionNames {
+			p := overlayPositions[n]
+			pos = append(pos, t.item(n, o.PosX == p[0] && o.PosY == p[1],
+				t.setOverlay(func(u *OverlayUpdate) { u.PosX, u.PosY = &p[0], &p[1] })))
+		}
+		var scales []*fyne.MenuItem
+		for _, s := range trayScales {
+			scales = append(scales, t.item(strconv.FormatFloat(s, 'f', -1, 64)+"×", math.Abs(o.Scale-s) < 1e-9,
+				t.setOverlay(func(u *OverlayUpdate) { u.Scale = &s })))
+		}
+		var bgs []*fyne.MenuItem
+		for _, b := range trayBgs {
+			bgs = append(bgs, t.item(strconv.FormatFloat(b*100, 'f', -1, 64)+"%", math.Abs(o.BgAlpha-b) < 1e-9,
+				t.setOverlay(func(u *OverlayUpdate) { u.BgAlpha = &b })))
+		}
+		var fades []*fyne.MenuItem
+		for _, d := range trayFades {
+			l := "Never"
+			if d > 0 {
+				l = d.String()
+			}
+			fades = append(fades, t.item(l, o.Fade == d, t.setOverlay(func(u *OverlayUpdate) { u.Fade = &d })))
+		}
+		follow, showName, showSwatch := !o.Follow, !o.ShowName, !o.ShowSwatch
+		items = append(items, fyne.NewMenuItemSeparator(),
+			submenu("Position", pos...),
+			submenu("Scale", scales...),
+			submenu("Backdrop", bgs...),
+			submenu("Auto-hide", fades...),
+			t.item("Follow focused app", o.Follow, t.setOverlay(func(u *OverlayUpdate) { u.Follow = &follow })),
+			t.item("Show layer name", o.ShowName, t.setOverlay(func(u *OverlayUpdate) { u.ShowName = &showName })),
+			t.item("Show layer colour", o.ShowSwatch, t.setOverlay(func(u *OverlayUpdate) { u.ShowSwatch = &showSwatch })))
+	}
+	// Fyne only appends its own Quit after building the menu, so it never shows.
+	quit := t.item("Quit", false, func() error { return t.handle("quit", "") })
+	quit.IsQuit = true
+	return append(items, fyne.NewMenuItemSeparator(), quit)
+}
+
+// digits is a 3x5 bitmap font, row-major, '#' = set.
+var digits = [10]string{
+	"###" + "#.#" + "#.#" + "#.#" + "###",
+	".#." + "##." + ".#." + ".#." + "###",
+	"###" + "..#" + "###" + "#.." + "###",
+	"###" + "..#" + "###" + "..#" + "###",
+	"#.#" + "#.#" + "###" + "..#" + "..#",
+	"###" + "#.." + "###" + "..#" + "###",
+	"###" + "#.." + "###" + "#.#" + "###",
+	"###" + "..#" + "..#" + "..#" + "..#",
+	"###" + "#.#" + "###" + "#.#" + "###",
+	"###" + "#.#" + "###" + "..#" + "###",
+}
+
+// layerIcon renders a rounded square in the layer colour with the layer
+// number on it. macOS draws tray icons at 16pt, so 32px is 1:1 on Retina.
+func layerIcon(layer int, bg color.NRGBA) []byte {
+	const size, radius, cell, gap = 32, 7, 4, 4
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			dx := math.Max(math.Max(radius-float64(x)-0.5, float64(x)+0.5-(size-radius)), 0)
+			dy := math.Max(math.Max(radius-float64(y)-0.5, float64(y)+0.5-(size-radius)), 0)
+			if dx*dx+dy*dy <= radius*radius {
+				img.SetNRGBA(x, y, bg)
+			}
+		}
+	}
+	fg := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	if lum := 0.299*float64(bg.R) + 0.587*float64(bg.G) + 0.114*float64(bg.B); lum > 150 {
+		fg = color.NRGBA{R: 0x1b, G: 0x1d, B: 0x22, A: 0xff}
+	}
+	s := strconv.Itoa(max(layer, 0))
+	if len(s) > 2 {
+		s = "99"
+	}
+	w := len(s)*3*cell + (len(s)-1)*gap
+	x0, y0 := (size-w)/2, (size-5*cell)/2
+	for i, ch := range s {
+		glyph := digits[ch-'0']
+		for k, on := range glyph {
+			if on != '#' {
+				continue
+			}
+			gx := x0 + i*(3*cell+gap) + (k%3)*cell
+			gy := y0 + (k/3)*cell
+			for yy := 0; yy < cell; yy++ {
+				for xx := 0; xx < cell; xx++ {
+					img.SetNRGBA(gx+xx, gy+yy, fg)
+				}
+			}
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}

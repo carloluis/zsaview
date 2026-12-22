@@ -8,10 +8,13 @@ ifeq ($(shell uname -s),Darwin)
 LDFLAGS += -extldflags=-Wl,-no_warn_duplicate_libraries
 endif
 
-.PHONY: build test vet fmt check run sim overlay clean
+.PHONY: app build test vet fmt check run sim overlay clean
 
 build:
 	$(GO) build -ldflags='$(LDFLAGS)' -o $(BIN) .
+
+app:
+	./scripts/bundle-macos.sh
 
 test:
 	$(GO) test -ldflags='$(LDFLAGS)' ./...

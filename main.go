@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -46,6 +47,7 @@ Run the app:
       --layer-swatch MODE         header layer color square: palette (default; Oryx color,
                                   else a fixed per-layer color), oryx (only if set in Oryx), off
       --layer-colors 0=#hex,...   fallback colors per layer for --layer-swatch palette
+      --tray=false                no menu bar icon (shows the current layer; menu controls theme and overlay)
       --headless                  no window; serve the CLI only
       --sim                       simulate a keyboard (use 'zsaview inject')
       --socket PATH               control socket (default $ZSAVIEW_SOCKET or $TMPDIR/zsaview.sock)
@@ -79,6 +81,11 @@ Diagnostics:
   zsaview devices                list ZSA HID interfaces (no running instance needed)
 `
 
+// appArgs are default `run` arguments, set at link time by the macOS app bundle
+// (scripts/bundle-macos.sh). A launcher script can't add them: macOS shows no
+// menu bar icon when the process isn't the bundle's own executable.
+var appArgs string
+
 func main() {
 	args := os.Args[1:]
 	// Help never depends on the config file or a running instance.
@@ -86,10 +93,7 @@ func main() {
 		fmt.Print(usage)
 		return
 	}
-	cmd := "run"
-	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
-		cmd, args = args[0], args[1:]
-	}
+	cmd, args := command(args, appArgs)
 	var err error
 	switch cmd {
 	case "run":
@@ -122,11 +126,24 @@ func main() {
 	}
 }
 
+// command splits the subcommand off args. For `run`, the defaults go first so
+// that explicit flags override them.
+func command(args []string, defaults string) (string, []string) {
+	cmd := "run"
+	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
+		cmd, args = args[0], args[1:]
+	}
+	if cmd == "run" {
+		args = append(strings.Fields(defaults), args...)
+	}
+	return cmd, args
+}
+
 // runFlags holds the values of the `run` flags.
 type runFlags struct {
 	opts                               app.Options
 	ov                                 gui.OverlayOptions
-	onTop, headless                    *bool
+	onTop, headless, tray              *bool
 	swatch, layerColors, themeArg, pos *string
 }
 
@@ -144,6 +161,7 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	fs.StringVar(&opts.Firmware, "sim-firmware", "", "")
 	r.onTop = fs.Bool("on-top", false, "")
 	r.headless = fs.Bool("headless", false, "")
+	r.tray = fs.Bool("tray", true, "")
 	r.swatch = fs.String("layer-swatch", gui.SwatchPalette, "")
 	r.layerColors = fs.String("layer-colors", "", "")
 	r.themeArg = fs.String("theme", "dark", "")
@@ -201,10 +219,12 @@ func run(args []string) error {
 		return err
 	}
 	var style gui.Style
+	themeName := ""
 	if hasInlineTheme && !config.FlagGiven(args, "theme") {
 		style, err = gui.ParseStyle(cfg.Path+" (theme)", inlineTheme)
 	} else {
 		style, err = gui.LoadStyle(*themeArg)
+		themeName = *themeArg
 	}
 	if err != nil {
 		return err
@@ -236,7 +256,7 @@ func run(args []string) error {
 		return nil
 	}
 	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,
-		LayerColors: colors, Overlay: ov, Style: style, Control: a.SetUI})
+		LayerColors: colors, Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, Control: a.SetUI})
 	return nil
 }
 

@@ -53,7 +53,7 @@ Click a layer button to preview it. The view snaps back on the next layer change
 - above full-screen apps and on every Space
 - missing from the Dock and Cmd-Tab, and never takes focus
 
-Because it can't be clicked, you control it from the shell:
+Because it can't be clicked, you control it from the menu bar icon (see below) or the shell:
 
 ```sh
 ./zsaview --overlay                                   # bottom-center, always visible
@@ -90,6 +90,15 @@ The colour square before the layer name shows the layer's colour. Configure it w
   Replace those fallback colours with `--layer-colors 0=#5e81ac,1=#a3be8c`.
 - `oryx`: shown only when the layer has a colour in Oryx.
 - `off`: never shown.
+
+### Menu bar icon
+
+In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
+Its menu shows or hides zsaview, switches the theme and quits. In overlay mode it also changes position,
+scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
+
+On macOS, `make app` builds `build/zsaview.app`, which starts the overlay without a Dock icon
+(see [contrib/README.md](contrib/README.md)).
 
 ### Themes
 

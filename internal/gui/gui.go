@@ -50,6 +50,8 @@ type Options struct {
 	LayerColors map[int]color.NRGBA
 	Overlay     OverlayOptions
 	Style       Style
+	ThemeName   string // preset name or file the Style came from; "" if inline
+	Tray        bool   // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
 	// CLI: show, hide, toggle, quit, theme (arg: preset name or file).
 	Control func(handler func(action, arg string) error)
@@ -124,50 +126,71 @@ func Run(store *state.Store, opts Options) {
 			w.Hide()
 		}
 	}
+	var tr *tray
+	curTheme := opts.ThemeName
+	applyOverlay := func(update OverlayUpdate) error {
+		if fade == nil {
+			return errors.New("overlay updates require --overlay mode")
+		}
+		next, err := update.Apply(v.opts.Overlay)
+		if err != nil {
+			return err
+		}
+		if err = fade.setOptions(next); err != nil {
+			return err
+		}
+		v.setOverlay(next)
+		w.SetContent(v.root)
+		w.Resize(overlaySize(store.Geometry(), next))
+		// The resize lands after this call; reposition once the new size is applied.
+		fyne.Do(func() { _ = fade.native.setOptions(next) })
+		return nil
+	}
+	handle := func(action, arg string) error {
+		var err error
+		switch action {
+		case "show":
+			setVisible(true)
+		case "hide":
+			setVisible(false)
+		case "toggle":
+			setVisible(!visible)
+		case "theme":
+			var s Style
+			if s, err = LoadStyle(arg); err == nil {
+				setAppTheme(s)
+				v.setStyle(s)
+				curTheme = arg
+			}
+		case "overlay":
+			var update OverlayUpdate
+			if err = json.Unmarshal([]byte(arg), &update); err == nil {
+				err = applyOverlay(update)
+			}
+		case "quit":
+			// Let the CLI reply go out before the app exits.
+			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
+		default:
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, overlay, quit)", action)
+		}
+		if tr != nil {
+			tr.update()
+		}
+		return err
+	}
 	if opts.Control != nil {
 		opts.Control(func(action, arg string) error {
 			var err error
-			fyne.DoAndWait(func() {
-				switch action {
-				case "show":
-					setVisible(true)
-				case "hide":
-					setVisible(false)
-				case "toggle":
-					setVisible(!visible)
-				case "theme":
-					var s Style
-					if s, err = LoadStyle(arg); err == nil {
-						setAppTheme(s)
-						v.setStyle(s)
-					}
-				case "overlay":
-					var update OverlayUpdate
-					if err = json.Unmarshal([]byte(arg), &update); err == nil {
-						if fade == nil {
-							err = errors.New("overlay updates require --overlay mode")
-							break
-						}
-						var next OverlayOptions
-						if next, err = update.Apply(v.opts.Overlay); err == nil {
-							if err = fade.setOptions(next); err == nil {
-								v.setOverlay(next)
-								w.SetContent(v.root)
-								w.Resize(overlaySize(store.Geometry(), next))
-								// The resize lands after this call; reposition once the new size is applied.
-								fyne.Do(func() { _ = fade.native.setOptions(next) })
-							}
-						}
-					}
-				case "quit":
-					// Let the CLI reply go out before the app exits.
-					time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
-				default:
-					err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, overlay, quit)", action)
-				}
-			})
+			fyne.DoAndWait(func() { err = handle(action, arg) })
 			return err
 		})
+	}
+	if da, ok := a.(desktop.App); ok && opts.Tray {
+		tr = &tray{app: da, v: v, handle: handle, applyOverlay: applyOverlay, overlay: fade != nil,
+			visible: func() bool { return visible }, theme: func() string { return curTheme }}
+		// Must precede ShowAndRun: Fyne only starts a tray registered before
+		// its run loop, so doing this in OnStarted creates no icon.
+		tr.update()
 	}
 
 	sig := make(chan os.Signal, 1)
@@ -187,6 +210,9 @@ func Run(store *state.Store, opts Options) {
 				v.onEvent(e)
 				if fade != nil && (e.Type == "keydown" || e.Type == "layer") {
 					fade.activity()
+				}
+				if tr != nil && e.Type != "keydown" && e.Type != "keyup" {
+					tr.update()
 				}
 			})
 		}

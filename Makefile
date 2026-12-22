@@ -1,4 +1,5 @@
 BIN     := zsaview
+BINDIR  ?= $(HOME)/.local/bin
 GO      ?= go
 LDFLAGS :=
 
@@ -8,10 +9,16 @@ ifeq ($(shell uname -s),Darwin)
 LDFLAGS += -extldflags=-Wl,-no_warn_duplicate_libraries
 endif
 
-.PHONY: app build test vet fmt check run sim overlay clean
+.PHONY: app build install test vet fmt check run sim overlay clean
 
 build:
 	$(GO) build -ldflags='$(LDFLAGS)' -o $(BIN) .
+
+# install(1) replaces the file rather than overwriting it in place, which
+# macOS code signing requires for a binary that may be running.
+install: build
+	mkdir -p '$(BINDIR)'
+	install -m 755 $(BIN) '$(BINDIR)/$(BIN)'
 
 app:
 	./scripts/bundle-macos.sh

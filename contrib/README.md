@@ -5,8 +5,8 @@
 Install (from the repo root):
 
 ```sh
-mkdir -p ~/.local/bin ~/Library/Logs
-go build -o ~/.local/bin/zsaview .
+mkdir -p ~/Library/Logs
+make install    # ~/.local/bin/zsaview
 cp contrib/com.carloluis.zsaview.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.carloluis.zsaview.plist
 ```

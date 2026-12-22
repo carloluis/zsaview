@@ -22,6 +22,7 @@ Requires Go, a C toolchain, `pkg-config` and `hidapi` (`brew install hidapi pkgc
 
 ```sh
 make            # build ./zsaview (same as: go build -o zsaview .)
+make install    # build and copy to ~/.local/bin (override with BINDIR=DIR)
 make test       # go test ./...
 make check      # vet + test
 make sim        # run with a simulated keyboard (LAYOUT=hash/revision, ARGS="--overlay ...")

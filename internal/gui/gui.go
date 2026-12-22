@@ -50,11 +50,21 @@ type Options struct {
 	LayerColors map[int]color.NRGBA
 	Overlay     OverlayOptions
 	Style       Style
-	ThemeName   string // preset name or file the Style came from; "" if inline
-	Tray        bool   // show a menu bar icon with the current layer and a control menu
+	SplitGap    float64 // key units between the halves; keyboard.DefaultSplitGap is the physical layout
+	ThemeName   string  // preset name or file the Style came from; "" if inline
+	Tray        bool    // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
-	// CLI: show, hide, toggle, quit, theme (arg: preset name or file).
+	// CLI: show, hide, toggle, quit, theme (arg: preset name or file), gap
+	// (arg: split gap in key units).
 	Control func(handler func(action, arg string) error)
+}
+
+// ValidateSplitGap checks a split gap given in key units.
+func ValidateSplitGap(gap float64) error {
+	if !(gap >= 0 && gap <= keyboard.MaxSplitGap) { // also rejects NaN
+		return fmt.Errorf("split gap must be within 0..%g", keyboard.MaxSplitGap)
+	}
+	return nil
 }
 
 // appTheme follows the Style's light/dark variant for Fyne widgets. In
@@ -100,9 +110,9 @@ func Run(store *state.Store, opts Options) {
 	}
 	w.SetContent(v.root)
 	if opts.Overlay.Enabled {
-		w.Resize(overlaySize(store.Geometry(), opts.Overlay))
+		w.Resize(overlaySize(v.geo, opts.Overlay))
 	} else {
-		w.Resize(fyne.NewSize(960, 420))
+		w.Resize(fyne.NewSize(960*float32(v.geo.Width/store.Geometry().Width), 420))
 	}
 	if opts.OnTop || opts.Overlay.Enabled {
 		if dw, ok := w.(desktop.Window); ok {
@@ -128,6 +138,26 @@ func Run(store *state.Store, opts Options) {
 	}
 	var tr *tray
 	curTheme := opts.ThemeName
+	fitOverlay := func(o OverlayOptions) {
+		w.Resize(overlaySize(v.geo, o))
+		// The resize lands after this call; reposition once the new size is applied.
+		fyne.Do(func() { _ = fade.native.setOptions(o) })
+	}
+	applyGap := func(gap float64) error {
+		if err := ValidateSplitGap(gap); err != nil {
+			return err
+		}
+		unit, width := v.keyUnit(), v.geo.Width
+		v.setSplitGap(gap)
+		if fade != nil {
+			fitOverlay(v.opts.Overlay)
+		} else {
+			// Keep the key size: the window narrows or widens with the gap.
+			size := w.Canvas().Size()
+			w.Resize(fyne.NewSize(size.Width+unit*float32(v.geo.Width-width), size.Height))
+		}
+		return nil
+	}
 	applyOverlay := func(update OverlayUpdate) error {
 		if fade == nil {
 			return errors.New("overlay updates require --overlay mode")
@@ -141,9 +171,7 @@ func Run(store *state.Store, opts Options) {
 		}
 		v.setOverlay(next)
 		w.SetContent(v.root)
-		w.Resize(overlaySize(store.Geometry(), next))
-		// The resize lands after this call; reposition once the new size is applied.
-		fyne.Do(func() { _ = fade.native.setOptions(next) })
+		fitOverlay(next)
 		return nil
 	}
 	handle := func(action, arg string) error {
@@ -167,11 +195,16 @@ func Run(store *state.Store, opts Options) {
 			if err = json.Unmarshal([]byte(arg), &update); err == nil {
 				err = applyOverlay(update)
 			}
+		case "gap":
+			var gap float64
+			if gap, err = strconv.ParseFloat(arg, 64); err == nil {
+				err = applyGap(gap)
+			}
 		case "quit":
 			// Let the CLI reply go out before the app exits.
 			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 		default:
-			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, overlay, quit)", action)
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, overlay, gap, quit)", action)
 		}
 		if tr != nil {
 			tr.update()
@@ -253,18 +286,22 @@ type view struct {
 	st        *Style // shared with key caps and the board layout
 	bg        *canvas.Rectangle
 	board     *fyne.Container
+	geo       *keyboard.Geometry // the store's geometry with the split gap applied
 }
+
+// Smallest key unit a normal window can be shrunk to.
+const windowMinUnit = 24
 
 func newView(store *state.Store, opts Options) *view {
 	st := opts.Style
 	v := &view{store: store, opts: opts, preview: -1, st: &st}
-	geo := store.Geometry()
-	objs := make([]fyne.CanvasObject, len(geo.Keys))
-	for i := range geo.Keys {
+	v.geo = store.Geometry().WithSplitGap(opts.SplitGap)
+	objs := make([]fyne.CanvasObject, len(v.geo.Keys))
+	for i := range v.geo.Keys {
 		v.caps = append(v.caps, newKeyCap(v.st))
 		objs[i] = v.caps[i]
 	}
-	board := container.New(&boardLayout{geo: geo, minUnit: 34, st: v.st}, objs...)
+	board := container.New(&boardLayout{geo: v.geo, minUnit: windowMinUnit, st: v.st}, objs...)
 	v.board = board
 
 	v.title = canvas.NewText("zsaview", st.TextDim.NRGBA)
@@ -301,7 +338,8 @@ func newView(store *state.Store, opts Options) *view {
 		return v
 	}
 	content := container.NewBorder(
-		container.NewPadded(header),
+		// Scrolls so that long layer names don't limit how narrow the window gets.
+		container.NewPadded(container.NewHScroll(header)),
 		v.status, nil, nil,
 		container.NewPadded(board))
 	v.root = container.NewStack(v.bg, content)
@@ -332,6 +370,16 @@ func (v *view) setOverlay(o OverlayOptions) {
 	v.board.Refresh()
 	v.refresh()
 }
+
+func (v *view) setSplitGap(gap float64) {
+	v.opts.SplitGap = gap
+	v.geo = v.store.Geometry().WithSplitGap(gap)
+	v.board.Layout.(*boardLayout).geo = v.geo
+	v.board.Refresh()
+}
+
+// keyUnit is the current on-screen size of one key unit.
+func (v *view) keyUnit() float32 { return fitUnit(v.geo, v.board.Size()) }
 
 // setStyle switches the theme of a live view.
 func (v *view) setStyle(s Style) {
@@ -459,20 +507,27 @@ func (l *boardLayout) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 // overlaySize fits the window to the board (plus the header, if shown) so
-// no backdrop is wasted around it.
+// no backdrop is wasted around it. The key size depends only on the scale, so
+// a smaller split gap gives a narrower window.
 func overlaySize(geo *keyboard.Geometry, o OverlayOptions) fyne.Size {
 	s := float32(o.Scale)
 	pad := 2 * theme.Padding()
-	width := 700 * s
-	height := (width-pad)*float32(geo.Height/geo.Width) + pad
+	unit := (700*s - pad) / float32(keyboard.Voyager.Width)
+	width := unit*float32(geo.Width) + pad
+	height := unit*float32(geo.Height) + pad
 	if o.showHeader() {
 		height += 15*s*1.4 + theme.Padding() // header text line + border spacing
 	}
 	return fyne.NewSize(width, height)
 }
 
+// fitUnit is the largest key unit at which geo fits in size.
+func fitUnit(geo *keyboard.Geometry, size fyne.Size) float32 {
+	return min(size.Width/float32(geo.Width), size.Height/float32(geo.Height))
+}
+
 func (l *boardLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
-	unit := min(size.Width/float32(l.geo.Width), size.Height/float32(l.geo.Height))
+	unit := fitUnit(l.geo, size)
 	offX := (size.Width - unit*float32(l.geo.Width)) / 2
 	offY := (size.Height - unit*float32(l.geo.Height)) / 2
 	gap := unit * l.st.KeyGap
@@ -489,6 +544,7 @@ type keyCap struct {
 	st        *Style
 	bg, glow  *canvas.Rectangle
 	tap, hold *canvas.Text
+	holdLabel string // untruncated hold text
 }
 
 func newKeyCap(st *Style) *keyCap {
@@ -526,7 +582,7 @@ func (k *keyCap) set(v state.KeyView) {
 	k.bg.StrokeWidth = st.KeyBorderWidth
 	k.tap.Text, k.tap.Color = v.Tap, fg.NRGBA
 	k.tap.TextStyle.Bold = st.BoldTap
-	k.hold.Text, k.hold.Color = v.Hold, hold.NRGBA
+	k.holdLabel, k.hold.Color = v.Hold, hold.NRGBA
 	k.Refresh()
 }
 
@@ -541,6 +597,16 @@ func fitText(t *canvas.Text, size float32, maxW float32) {
 	}
 }
 
+// truncate shortens t with an ellipsis while it is wider than maxW, so labels
+// on small keys don't spill onto their neighbours.
+func truncate(t *canvas.Text, maxW float32) {
+	runes := []rune(t.Text)
+	for len(runes) > 1 && fyne.MeasureText(t.Text, t.TextSize, t.TextStyle).Width > maxW {
+		runes = runes[:len(runes)-1]
+		t.Text = string(runes) + "…"
+	}
+}
+
 func (r *keyCapRenderer) Layout(s fyne.Size) {
 	k := r.k
 	k.bg.CornerRadius = min(s.Width, s.Height) * k.st.KeyRadius
@@ -550,7 +616,9 @@ func (r *keyCapRenderer) Layout(s fyne.Size) {
 
 	maxW := s.Width * 0.88
 	fitText(k.tap, s.Height*k.st.TapSize, maxW)
+	k.hold.Text = k.holdLabel
 	fitText(k.hold, s.Height*k.st.HoldSize, maxW)
+	truncate(k.hold, s.Width*1.05) // a slight overhang into the key gap still reads fine
 	tapH := fyne.MeasureText("M", k.tap.TextSize, k.tap.TextStyle).Height
 	holdH := fyne.MeasureText("M", k.hold.TextSize, k.hold.TextStyle).Height
 	tapY := (s.Height - tapH) / 2

@@ -36,6 +36,7 @@ Objective-C cgo package. It needs Xcode 15 or later.
 
 ```sh
 ./zsaview                         # window; layout auto-detected from the keyboard
+./zsaview --split-gap 0           # narrow window: no space between the halves
 ./zsaview --on-top                # overlay mode
 ./zsaview --layout https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0
 ./zsaview --headless              # no window, CLI only
@@ -70,7 +71,7 @@ zsaview quit
 |---|---|---|
 | `--overlay-opacity` | `0.92` | whole-window opacity (0.1–1) |
 | `--overlay-bg` | `0.6` | backdrop opacity behind the keys (0–1) |
-| `--overlay-scale` | `1` | size multiplier (0.3–3), base size 700×290 |
+| `--overlay-scale` | `1` | size multiplier (0.3–3), base size 700×290 at the default split gap |
 | `--overlay-pos` | `bottom` | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, or `X,Y` in percent of the visible screen (`0,0` is bottom-left) |
 | `--overlay-name` | `true` | show the active layer's name |
 | `--overlay-swatch` | `true` | show the layer colour square (colour rules from `--layer-swatch`). With both off, the header row is removed and the overlay shrinks to the keyboard |
@@ -94,11 +95,26 @@ The colour square before the layer name shows the layer's colour. Configure it w
 ### Menu bar icon
 
 In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
-Its menu shows or hides zsaview, switches the theme and quits. In overlay mode it also changes position,
-scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
+Its menu shows or hides zsaview, switches the theme, sets the split gap and quits. In overlay mode it also
+changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
 
 On macOS, `make app` builds `build/zsaview.app`, which starts the overlay without a Dock icon
 (see [contrib/README.md](contrib/README.md)).
+
+### Narrower window
+
+`--split-gap N` sets the space between the two halves, in key widths, from `0` to `8`. The default, `4`,
+matches a keyboard with its halves apart. `0` puts the halves together and makes the keyboard a quarter
+narrower; below `2`, the thumb keys move back under their own half so they don't overlap. It works in window
+and overlay mode, as a config key (`"split-gap": 1`), and on a running instance:
+
+```sh
+zsaview set-gap 0        # also in the menu bar icon under "Split gap"
+```
+
+A running window or overlay resizes with the gap and keeps its key size. In window mode, you can also drag
+the window smaller than the keys' usual size; hold labels that no longer fit are shortened, and the layer
+buttons scroll.
 
 ### Themes
 
@@ -190,6 +206,7 @@ zsaview set-layer 2                # move the keyboard to layer 2
 zsaview reload                     # re-fetch the layout from Oryx
 zsaview show | hide | toggle       # window/overlay visibility
 zsaview set-overlay pos=top-right scale=0.7 fade=3s
+zsaview set-gap 1                  # space between the halves (0-8)
 zsaview quit                       # stop the running instance (window, overlay or --headless)
 zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)

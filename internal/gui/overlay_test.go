@@ -1,10 +1,15 @@
 package gui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
 	"zsaview/internal/keyboard"
+	"zsaview/internal/state"
 )
 
 func TestParseOverlayPos(t *testing.T) {
@@ -74,6 +79,32 @@ func TestOverlaySizeDropsHeader(t *testing.T) {
 	bare := overlaySize(keyboard.Voyager, o)
 	if bare.Width != full.Width || bare.Height >= full.Height {
 		t.Fatalf("header-less overlay should be shorter: full=%v bare=%v", full, bare)
+	}
+}
+
+func TestOverlaySizeNarrowsWithSplitGap(t *testing.T) {
+	o := DefaultOverlay()
+	full := overlaySize(keyboard.Voyager, o)
+	narrow := overlaySize(keyboard.Voyager.WithSplitGap(0), o)
+	if narrow.Height != full.Height || narrow.Width >= full.Width*0.8 {
+		t.Fatalf("closing the gap should only narrow the overlay: full=%v narrow=%v", full, narrow)
+	}
+}
+
+func TestHoldLabelTruncatesOnSmallKeys(t *testing.T) {
+	test.NewApp()
+	st, _ := Preset("dark")
+	k := newKeyCap(&st)
+	k.set(state.KeyView{Tap: "Space", Hold: "MO Sym+Num"})
+	r := test.WidgetRenderer(k)
+
+	r.Layout(fyne.NewSquareSize(20))
+	if !strings.HasSuffix(k.hold.Text, "…") {
+		t.Fatalf("want truncated hold label, got %q", k.hold.Text)
+	}
+	r.Layout(fyne.NewSquareSize(80))
+	if k.hold.Text != "MO Sym+Num" {
+		t.Fatalf("larger key should restore the label, got %q", k.hold.Text)
 	}
 }
 

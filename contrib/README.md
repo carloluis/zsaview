@@ -28,6 +28,6 @@ Notes:
 
 `make app` builds `build/zsaview.app`, a menu bar app with no Dock icon that runs `zsaview --overlay`. Copy it to `~/Applications` and add it under System Settings > General > Login Items instead of using the LaunchAgent.
 
-- The menu bar icon shows the current layer number on the layer colour. Its menu switches theme, toggles the overlay and changes position, scale, backdrop, auto-hide, follow, name and colour, and quits. Disable it with `--tray=false`.
+- The menu bar icon shows the current layer number on the layer colour. Its menu switches theme, sets the split gap, toggles the overlay and changes position, scale, backdrop, auto-hide, follow, name and colour, and quits. Disable it with `--tray=false`.
 - If the icon is missing on a notched or crowded menu bar, check the overflow chevron or your menu bar manager.
 - Signing is ad-hoc by default. Set `SIGN_IDENTITY` to a stable (even self-signed) certificate to keep the Input Monitoring grant across rebuilds: `SIGN_IDENTITY="My Cert" make app`.

@@ -20,6 +20,7 @@ import (
 	"zsaview/internal/config"
 	"zsaview/internal/gui"
 	"zsaview/internal/ipc"
+	"zsaview/internal/keyboard"
 	"zsaview/internal/oryx"
 )
 
@@ -33,6 +34,8 @@ Run the app:
       --layout-file PATH          load a saved layout JSON instead of Oryx
       --on-top                    keep the window above other windows
       --theme NAME|FILE           theme preset (dark, light, nord, contrast) or JSON theme file
+      --split-gap N               space between the halves in key widths 0-8 (default 4);
+                                  smaller values make the window narrower
       --overlay                   HUD mode: borderless, translucent, click-through, above all
                                   apps and Spaces, no Dock icon (macOS); control it via the CLI
       --overlay-opacity F         window opacity 0.1-1 (default 0.92)
@@ -67,6 +70,7 @@ Control:
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
+  zsaview set-gap N              change the space between the halves (0-8)
   zsaview set-overlay NAME=VALUE [, ...]
                                  update a live overlay (pos, scale, fade, opacity, bg, follow, name, swatch)
   zsaview quit                   quit the running instance
@@ -145,6 +149,7 @@ type runFlags struct {
 	ov                                 gui.OverlayOptions
 	onTop, headless, tray              *bool
 	swatch, layerColors, themeArg, pos *string
+	splitGap                           *float64
 }
 
 // newRunFlags defines the `run` flags, which are also the config file keys.
@@ -165,6 +170,7 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	r.swatch = fs.String("layer-swatch", gui.SwatchPalette, "")
 	r.layerColors = fs.String("layer-colors", "", "")
 	r.themeArg = fs.String("theme", "dark", "")
+	r.splitGap = fs.Float64("split-gap", keyboard.DefaultSplitGap, "")
 	fs.BoolVar(&ov.Enabled, "overlay", false, "")
 	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
 	fs.Float64Var(&ov.BgAlpha, "overlay-bg", ov.BgAlpha, "")
@@ -218,6 +224,9 @@ func run(args []string) error {
 	if err := ov.Validate(); err != nil {
 		return err
 	}
+	if err := gui.ValidateSplitGap(*r.splitGap); err != nil {
+		return fmt.Errorf("--split-gap: %w", err)
+	}
 	var style gui.Style
 	themeName := ""
 	if hasInlineTheme && !config.FlagGiven(args, "theme") {
@@ -256,7 +265,8 @@ func run(args []string) error {
 		return nil
 	}
 	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,
-		LayerColors: colors, Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, Control: a.SetUI})
+		LayerColors: colors, Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, Control: a.SetUI,
+		SplitGap: *r.splitGap})
 	return nil
 }
 
@@ -308,6 +318,11 @@ func client(cmd string, args []string) error {
 			arg, _ = filepath.Abs(arg) // the server may run in another directory
 		}
 		req = ipc.Request{Cmd: "ui", Kind: "theme", Arg: arg}
+	case "set-gap":
+		if len(args) < 1 {
+			return fmt.Errorf("set-gap: missing gap in key widths (0-8)")
+		}
+		req = ipc.Request{Cmd: "ui", Kind: "gap", Arg: args[0]}
 	case "set-overlay":
 		update, err := gui.ParseOverlayUpdate(args)
 		if err != nil {

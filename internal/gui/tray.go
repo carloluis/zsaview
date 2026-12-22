@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
 
+	"zsaview/internal/keyboard"
 	"zsaview/internal/state"
 )
 
@@ -22,6 +23,7 @@ var (
 	trayBgs     = []float64{0, 0.3, 0.6, 0.85, 1}
 	trayFades   = []time.Duration{0, 3 * time.Second, 5 * time.Second, 10 * time.Second}
 	trayNoColor = color.NRGBA{R: 0x8a, G: 0x8f, B: 0x98, A: 0xff}
+	trayGaps    = []float64{0, 0.5, 1, 2, 3, keyboard.DefaultSplitGap}
 )
 
 // tray is the menu bar icon: it shows the current layer and exposes the same
@@ -111,6 +113,13 @@ func (t *tray) menuItems(layer state.LayerInfo) []*fyne.MenuItem {
 		themes = append(themes, t.item(n, n == t.theme(), func() error { return t.handle("theme", n) }))
 	}
 	items = append(items, submenu("Theme", themes...))
+
+	var gaps []*fyne.MenuItem
+	for _, g := range trayGaps {
+		label := strconv.FormatFloat(g, 'f', -1, 64)
+		gaps = append(gaps, t.item(label, t.v.opts.SplitGap == g, func() error { return t.handle("gap", label) }))
+	}
+	items = append(items, submenu("Split gap", gaps...))
 
 	if t.overlay {
 		o := t.v.opts.Overlay

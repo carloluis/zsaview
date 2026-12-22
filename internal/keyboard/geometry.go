@@ -1,7 +1,10 @@
 // Package keyboard holds physical geometry for supported ZSA boards.
 package keyboard
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // Key is one physical key. Index is the Oryx key order (also QMK's kNN label).
 type Key struct {
@@ -37,6 +40,34 @@ func newGeometry(name string, keys []Key) *Geometry {
 		g.Height = max(g.Height, k.Y+1)
 	}
 	return g
+}
+
+// The split gap is the space between the two halves' finger columns, in key units.
+const (
+	DefaultSplitGap = 4.0
+	MaxSplitGap     = 8.0
+)
+
+// WithSplitGap returns a copy of g, which must have the default gap, with the
+// halves moved gap units apart. Thumb keys reach one unit into the gap from
+// each side, so below 2 units they move back under their own half.
+func (g *Geometry) WithSplitGap(gap float64) *Geometry {
+	tuck := max(0, 2-gap) / 2
+	keys := slices.Clone(g.Keys)
+	for i := range keys {
+		k := &keys[i]
+		right := k.Row >= 6 // matrix rows 0-5 are the left half
+		if right {
+			k.X += gap - DefaultSplitGap
+		}
+		switch k.Row {
+		case 5: // left thumbs
+			k.X -= tuck
+		case 11: // right thumbs
+			k.X += tuck
+		}
+	}
+	return newGeometry(g.Name, keys)
 }
 
 // Voyager geometry from zsa/qmk_firmware keyboards/zsa/voyager/keyboard.json,

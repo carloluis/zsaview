@@ -1,6 +1,34 @@
 package keyboard
 
-import "testing"
+import (
+	"math"
+	"slices"
+	"testing"
+)
+
+func TestWithSplitGap(t *testing.T) {
+	if !slices.Equal(Voyager.WithSplitGap(DefaultSplitGap).Keys, Voyager.Keys) {
+		t.Error("default gap must keep the physical layout")
+	}
+	for _, gap := range []float64{0, 0.5, 1, 2, 3, MaxSplitGap} {
+		g := Voyager.WithSplitGap(gap)
+		if g.Width != 12+gap || g.Height != Voyager.Height {
+			t.Errorf("gap %v: size %vx%v", gap, g.Width, g.Height)
+		}
+		for i, a := range g.Keys {
+			mirrored := false
+			for j, b := range g.Keys {
+				if i != j && math.Abs(a.X-b.X) < 0.999 && math.Abs(a.Y-b.Y) < 0.999 {
+					t.Errorf("gap %v: keys %d and %d overlap", gap, i, j)
+				}
+				mirrored = mirrored || (math.Abs(a.X+b.X+1-g.Width) < 1e-9 && a.Y == b.Y)
+			}
+			if a.X < 0 || !mirrored {
+				t.Errorf("gap %v: key %d at x=%v is out of bounds or has no mirror", gap, i, a.X)
+			}
+		}
+	}
+}
 
 func TestVoyagerMatrixLookup(t *testing.T) {
 	g := Voyager

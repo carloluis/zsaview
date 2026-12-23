@@ -49,6 +49,8 @@ Run the app:
       --overlay-swatch=false      hide the layer color square (both off: no header row at all)
       --overlay-fade DURATION     fade out after inactivity, e.g. 3s (default 0 = never)
       --overlay-follow=false      stay on the main screen instead of following the focused app
+      --dock                      overlay keeps a Dock icon but won't show over full-screen apps
+                                  (macOS; default on in zsaview.app)
       --layer-swatch MODE         header layer color square: palette (default; Oryx color,
                                   else a fixed per-layer color), oryx (only if set in Oryx), off
       --layer-colors 0=#hex,...   fallback colors per layer for --layer-swatch palette
@@ -182,6 +184,7 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	fs.Float64Var(&ov.Scale, "overlay-scale", ov.Scale, "")
 	fs.DurationVar(&ov.Fade, "overlay-fade", ov.Fade, "")
 	fs.BoolVar(&ov.Follow, "overlay-follow", ov.Follow, "")
+	fs.BoolVar(&ov.Dock, "dock", appArgs != "", "") // on in the app bundle
 	fs.BoolVar(&ov.ShowName, "overlay-name", ov.ShowName, "")
 	fs.BoolVar(&ov.ShowSwatch, "overlay-swatch", ov.ShowSwatch, "")
 	r.pos = fs.String("overlay-pos", "bottom", "")

@@ -26,7 +26,9 @@ Notes:
 
 ## App bundle and menu bar icon
 
-`make app` builds `build/zsaview.app`, a menu bar app with no Dock icon that runs `zsaview --overlay`. Copy it to `~/Applications` and add it under System Settings > General > Login Items instead of using the LaunchAgent.
+`make app` builds `build/zsaview.app`, which runs `zsaview --overlay` with a menu bar icon and a Dock icon (from `assets/AppIcon.svg`). Copy it to `~/Applications` and add it under System Settings > General > Login Items instead of using the LaunchAgent.
+
+macOS doesn't draw the overlay over full-screen apps while the app has a Dock icon. To get that back, and drop the Dock and Cmd-Tab entry, set `"dock": false` in `~/.config/zsaview/config.json`.
 
 - The menu bar icon shows the current layer number on the layer colour. Its menu switches theme, sets the split gap, toggles the overlay and changes position, scale, backdrop, auto-hide, follow, name and colour, and quits. Disable it with `--tray=false`.
 - If the icon is missing on a notched or crowded menu bar, check the overflow chevron or your menu bar manager.

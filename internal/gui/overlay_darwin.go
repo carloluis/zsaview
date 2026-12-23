@@ -30,10 +30,11 @@ static void zsvSetOptions(NSWindow *w, double px, double py, int follow) {
 }
 
 // zsvSetup turns a regular window into a click-through HUD.
-static void zsvSetup(uintptr_t ptr, double px, double py, double alpha, int follow) {
+static void zsvSetup(uintptr_t ptr, double px, double py, double alpha, int follow, int dock) {
 	NSWindow *w = (__bridge NSWindow *)(void *)ptr;
-	// No Dock icon / Cmd-Tab entry, never becomes the active app.
-	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+	// An accessory app has no Dock icon / Cmd-Tab entry and never becomes the
+	// active app. GLFW starts us as a regular one.
+	if (!dock) [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 	w.styleMask = NSWindowStyleMaskBorderless;
 	w.opaque = NO;
 	w.backgroundColor = NSColor.clearColor;
@@ -128,7 +129,11 @@ func (m *macOverlay) setup(o OverlayOptions) (bool, error) {
 	if o.Follow {
 		follow = 1
 	}
-	C.zsvSetup(C.uintptr_t(h), C.double(o.PosX), C.double(o.PosY), C.double(o.Opacity), C.int(follow))
+	dock := 0
+	if o.Dock {
+		dock = 1
+	}
+	C.zsvSetup(C.uintptr_t(h), C.double(o.PosX), C.double(o.PosY), C.double(o.Opacity), C.int(follow), C.int(dock))
 
 	transparent := false
 	// Fyne's glfw window exposes RunWithContext, which makes its GL context current.

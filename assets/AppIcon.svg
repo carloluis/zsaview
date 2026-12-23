@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4c9bff"/>
+      <stop offset="1" stop-color="#3a22b0"/>
+    </linearGradient>
+  </defs>
+  <!-- 824px body centred on the canvas, per Apple's macOS icon grid -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <!-- switch glow -->
+  <path d="M236 632 L512 794" fill="none" stroke="#4df3ff" stroke-width="52" stroke-linecap="round"/>
+  <path d="M512 794 L788 632" fill="none" stroke="#e29bff" stroke-width="52" stroke-linecap="round"/>
+  <!-- keycap: left side, right side, top, LED -->
+  <path d="M208 396 Q208 413 236 429 L456 558 Q484 574 512 574 L512 714 Q484 714 456 698 L236 569 Q208 553 208 536 Z" fill="#b4c6f0"/>
+  <path d="M816 396 Q816 413 788 429 L568 558 Q540 574 512 574 L512 714 Q540 714 568 698 L788 569 Q816 553 816 536 Z" fill="#8a9fd8"/>
+  <path d="M456 234 Q512 202 568 234 L788 363 Q844 396 788 429 L568 558 Q512 590 456 558 L236 429 Q180 396 236 363 Z" fill="#ffffff"/>
+  <ellipse cx="408" cy="354" rx="76" ry="50" fill="#0a6cff"/>
+</svg>

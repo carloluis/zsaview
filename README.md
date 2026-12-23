@@ -54,7 +54,7 @@ Click a layer button to preview it. The view snaps back on the next layer change
 - borderless and translucent
 - click-through: clicks pass to the apps underneath
 - above full-screen apps and on every Space
-- missing from the Dock and Cmd-Tab, and never takes focus
+- missing from the Dock and Cmd-Tab, and never takes focus (unless `--dock` is on)
 
 Because it can't be clicked, you control it from the menu bar icon (see below) or the shell:
 
@@ -79,6 +79,7 @@ zsaview quit
 | `--overlay-swatch` | `true` | show the layer colour square (colour rules from `--layer-swatch`). With both off, the header row is removed and the overlay shrinks to the keyboard |
 | `--overlay-fade` | `0` | fade out after this much inactivity (`0` = never) |
 | `--overlay-follow` | `true` | move to the screen of the focused app |
+| `--dock` | `false` (`true` in `zsaview.app`) | keep a Dock icon and Cmd-Tab entry. The overlay then doesn't show over full-screen apps |
 
 Overlay properties can be updated while the app is running with
 `zsaview set-overlay NAME=VALUE ...`. `NAME` may omit the `overlay-` prefix:
@@ -100,7 +101,7 @@ In window and overlay mode, a menu bar (system tray) icon shows the active layer
 Its menu shows or hides zsaview, switches the theme, sets the split gap and quits. In overlay mode it also
 changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
 
-On macOS, `make app` builds `build/zsaview.app`, which starts the overlay without a Dock icon
+On macOS, `make app` builds `build/zsaview.app`, which starts the overlay and has a Dock icon
 (see [contrib/README.md](contrib/README.md)).
 
 ### Narrower window

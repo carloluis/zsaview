@@ -21,6 +21,9 @@ type OverlayOptions struct {
 	PosY    float64       // 0 = bottom edge, 1 = top edge
 	Fade    time.Duration // hide after this long without keyboard activity; 0 = never
 	Follow  bool          // move to the screen of the focused app
+	// Dock keeps the Dock icon and Cmd-Tab entry. macOS then doesn't draw the
+	// overlay over other apps' full-screen spaces. Fixed at startup.
+	Dock bool
 	// Header elements; with both off the header row is dropped entirely.
 	ShowName   bool
 	ShowSwatch bool

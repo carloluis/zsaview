@@ -21,6 +21,8 @@ type Controller interface {
 
 var ErrNotConnected = errors.New("keyboard not connected")
 
+var errOpen = errors.New("cannot open keyboard")
+
 // USB talks to a real keyboard over raw HID, reconnecting as needed.
 type USB struct {
 	store *state.Store
@@ -49,6 +51,7 @@ func (u *USB) Inject(string, int, int) error {
 
 func (u *USB) Run(ctx context.Context) {
 	u.store.UpdateDevice(func(d *state.Device) { d.Mode = "usb"; d.Status = "searching for keyboard" })
+	lastOpenErr := ""
 	for ctx.Err() == nil {
 		info, ok := oryx.FindRawHID()
 		if !ok {
@@ -56,19 +59,31 @@ func (u *USB) Run(ctx context.Context) {
 			sleep(ctx, time.Second)
 			continue
 		}
-		err := u.session(ctx, info)
-		u.store.UpdateDevice(func(d *state.Device) {
-			d.Connected, d.Paired = false, false
-			d.Status = "disconnected"
-			if err != nil {
-				d.Status = "disconnected: " + err.Error()
-			}
-		})
-		if err != nil {
+		err := u.connect(ctx, info)
+		openErr := ""
+		if errors.Is(err, errOpen) {
+			openErr = err.Error()
+		}
+		// An open error repeats on every retry; log it once.
+		if err != nil && (openErr == "" || openErr != lastOpenErr) {
 			log.Printf("device: %v", err)
 		}
+		lastOpenErr = openErr
 		sleep(ctx, time.Second)
 	}
+}
+
+// connect runs one session and leaves its outcome in the device status.
+func (u *USB) connect(ctx context.Context, info oryx.DeviceInfo) error {
+	err := u.session(ctx, info)
+	u.store.UpdateDevice(func(d *state.Device) {
+		d.Connected, d.Paired = false, false
+		d.Status = "disconnected"
+		if err != nil {
+			d.Status = "disconnected: " + err.Error()
+		}
+	})
+	return err
 }
 
 func (u *USB) setStatus(s string) {
@@ -78,8 +93,7 @@ func (u *USB) setStatus(s string) {
 func (u *USB) session(ctx context.Context, info oryx.DeviceInfo) error {
 	dev, err := oryx.Open(info.Path)
 	if err != nil {
-		u.setStatus("cannot open keyboard: " + err.Error())
-		return nil
+		return fmt.Errorf("%w: %w", errOpen, err)
 	}
 	defer dev.Close()
 	product := oryx.Products[info.ProductID]

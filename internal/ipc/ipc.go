@@ -59,7 +59,13 @@ func (s *Server) Listen(path string) error {
 		c.Close()
 		return fmt.Errorf("another zsaview is already serving %s", path)
 	}
-	_ = os.Remove(path)
+	// Only a stale socket may be replaced; anything else is a mistyped path.
+	if fi, err := os.Lstat(path); err == nil {
+		if fi.Mode()&os.ModeSocket == 0 {
+			return fmt.Errorf("socket path %s exists and is not a socket", path)
+		}
+		_ = os.Remove(path)
+	}
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		return err

@@ -2,6 +2,8 @@ package ipc
 
 import (
 	"encoding/json"
+	"net"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -90,4 +92,33 @@ func TestLayerRange(t *testing.T) {
 			t.Errorf("%+v: %v", req, err)
 		}
 	}
+}
+
+func TestListenOnlyReplacesSockets(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(file, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{Store: state.New(keyboard.Voyager)}
+	if err := srv.Listen(file); err == nil {
+		srv.Close()
+		t.Error("Listen should refuse a path that is not a socket")
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != "keep me" {
+		t.Errorf("file was touched: %q, %v", b, err)
+	}
+
+	// A crashed instance leaves its socket behind; that one must be replaced.
+	stale := filepath.Join(dir, "z.sock")
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: stale, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.SetUnlinkOnClose(false)
+	_ = ln.Close()
+	if err := srv.Listen(stale); err != nil {
+		t.Fatalf("stale socket not replaced: %v", err)
+	}
+	srv.Close()
 }

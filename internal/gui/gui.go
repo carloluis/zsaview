@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -306,9 +307,9 @@ type view struct {
 	swatchBox *fyne.Container
 	chips     *fyne.Container
 	status    *widget.Label
-	preview   int // layer being previewed, -1 = follow keyboard
-	nLayers   int
-	st        *Style // shared with key caps and the board layout
+	preview   int               // layer being previewed, -1 = follow keyboard
+	layers    []state.LayerInfo // the layers the chips were built for
+	st        *Style            // shared with key caps and the board layout
 	bg        *canvas.Rectangle
 	board     *fyne.Container
 	geo       *keyboard.Geometry // the store's geometry with the split gap applied
@@ -438,10 +439,11 @@ func (v *view) refresh() {
 	snap := v.store.Snapshot()
 	shown := snap.Layer
 	if v.preview >= 0 {
-		for _, l := range snap.Layers {
-			if l.Index == v.preview {
-				shown = l
-			}
+		i := slices.IndexFunc(snap.Layers, func(l state.LayerInfo) bool { return l.Index == v.preview })
+		if i >= 0 {
+			shown = snap.Layers[i]
+		} else {
+			v.preview = -1 // a reload removed the layer
 		}
 	}
 	_, keys := v.store.Keys(shown.Index)
@@ -482,8 +484,8 @@ func (v *view) refresh() {
 	v.title.Text = title
 	v.title.Refresh()
 
-	if len(snap.Layers) != v.nLayers {
-		v.nLayers = len(snap.Layers)
+	if !slices.Equal(snap.Layers, v.layers) {
+		v.layers = snap.Layers
 		v.chips.Objects = nil
 		for _, l := range snap.Layers {
 			idx := l.Index

@@ -52,14 +52,18 @@ func (t *tray) update() {
 	if !ok {
 		c = trayNoColor
 	}
+	iconLayer := snap.Layer.Index
+	if !snap.Device.Paired { // the last known layer may be out of date
+		iconLayer, c = -1, trayNoColor
+	}
 	if t.root == nil {
 		t.root = fyne.NewMenu("zsaview")
 	}
-	t.root.Items = t.menuItems(snap.Layer)
+	t.root.Items = t.menuItems(snap)
 	t.app.SetSystemTrayMenu(t.root)
-	if !t.hasIcon || t.iconLayer != snap.Layer.Index || t.iconColor != c {
-		t.hasIcon, t.iconLayer, t.iconColor = true, snap.Layer.Index, c
-		t.app.SetSystemTrayIcon(fyne.NewStaticResource("layer.png", layerIcon(snap.Layer.Index, c)))
+	if !t.hasIcon || t.iconLayer != iconLayer || t.iconColor != c {
+		t.hasIcon, t.iconLayer, t.iconColor = true, iconLayer, c
+		t.app.SetSystemTrayIcon(fyne.NewStaticResource("layer.png", layerIcon(iconLayer, c)))
 	}
 }
 
@@ -90,7 +94,21 @@ func submenu(label string, items ...*fyne.MenuItem) *fyne.MenuItem {
 	return it
 }
 
-func (t *tray) menuItems(layer state.LayerInfo) []*fyne.MenuItem {
+// problems describes what keeps the live layout from working, if anything.
+// The overlay has no status line, so the menu is where these errors show.
+func problems(snap state.Snapshot) []string {
+	var out []string
+	if !snap.Device.Paired {
+		out = append(out, "Keyboard: "+snap.Device.Status)
+	}
+	if snap.Layout.Error != "" {
+		out = append(out, "Layout: "+snap.Layout.Error)
+	}
+	return out
+}
+
+func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
+	layer := snap.Layer
 	name := layer.Title
 	if name == "" {
 		name = fmt.Sprintf("Layer %d", layer.Index)
@@ -102,11 +120,18 @@ func (t *tray) menuItems(layer state.LayerInfo) []*fyne.MenuItem {
 	if t.overlay {
 		label = "Show overlay"
 	}
-	items := []*fyne.MenuItem{
-		head,
-		fyne.NewMenuItemSeparator(),
-		t.item(label, t.visible(), func() error { return t.handle("toggle", "") }),
+	items := []*fyne.MenuItem{head}
+	for _, p := range problems(snap) {
+		if r := []rune(p); len(r) > 80 { // keep the menu from getting very wide
+			p = string(r[:80]) + "…"
+		}
+		it := fyne.NewMenuItem("⚠ "+p, nil)
+		it.Disabled = true
+		items = append(items, it)
 	}
+	items = append(items,
+		fyne.NewMenuItemSeparator(),
+		t.item(label, t.visible(), func() error { return t.handle("toggle", "") }))
 
 	var themes []*fyne.MenuItem
 	for _, n := range ThemeNames() {
@@ -177,8 +202,11 @@ var digits = [10]string{
 	"###" + "#.#" + "###" + "..#" + "###",
 }
 
+const dash = "..." + "..." + "###" + "..." + "..."
+
 // layerIcon renders a rounded square in the layer colour with the layer
-// number on it. macOS draws tray icons at 16pt, so 32px is 1:1 on Retina.
+// number on it, or a dash if layer is negative. macOS draws tray icons at
+// 16pt, so 32px is 1:1 on Retina.
 func layerIcon(layer int, bg color.NRGBA) []byte {
 	const size, radius, cell, gap = 32, 7, 4, 4
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
@@ -195,14 +223,19 @@ func layerIcon(layer int, bg color.NRGBA) []byte {
 	if lum := 0.299*float64(bg.R) + 0.587*float64(bg.G) + 0.114*float64(bg.B); lum > 150 {
 		fg = color.NRGBA{R: 0x1b, G: 0x1d, B: 0x22, A: 0xff}
 	}
-	s := strconv.Itoa(max(layer, 0))
-	if len(s) > 2 {
+	s := strconv.Itoa(layer)
+	if layer < 0 {
+		s = "-"
+	} else if len(s) > 2 {
 		s = "99"
 	}
 	w := len(s)*3*cell + (len(s)-1)*gap
 	x0, y0 := (size-w)/2, (size-5*cell)/2
 	for i, ch := range s {
-		glyph := digits[ch-'0']
+		glyph := dash
+		if ch != '-' {
+			glyph = digits[ch-'0']
+		}
 		for k, on := range glyph {
 			if on != '#' {
 				continue

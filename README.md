@@ -101,6 +101,9 @@ In window and overlay mode, a menu bar (system tray) icon shows the active layer
 Its menu shows or hides zsaview, switches the theme, sets the split gap and quits. In overlay mode it also
 changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
 
+The icon turns grey with a dash while no keyboard is connected. Keyboard and layout errors appear at the top of
+the menu, marked ⚠.
+
 On macOS, `make app` builds `build/zsaview.app`, which starts the overlay and has a Dock icon
 (see [contrib/README.md](contrib/README.md)).
 

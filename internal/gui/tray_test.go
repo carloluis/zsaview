@@ -2,8 +2,10 @@ package gui
 
 import (
 	"bytes"
+	"errors"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -28,10 +30,11 @@ func TestLayerIconIsDecodablePNG(t *testing.T) {
 type fakeTrayApp struct {
 	desktop.App
 	menus []*fyne.Menu
+	icon  []byte
 }
 
-func (f *fakeTrayApp) SetSystemTrayMenu(m *fyne.Menu)  { f.menus = append(f.menus, m) }
-func (f *fakeTrayApp) SetSystemTrayIcon(fyne.Resource) {}
+func (f *fakeTrayApp) SetSystemTrayMenu(m *fyne.Menu)    { f.menus = append(f.menus, m) }
+func (f *fakeTrayApp) SetSystemTrayIcon(r fyne.Resource) { f.icon = r.Content() }
 
 // Fyne holds on to the first menu and re-applies it when the status item appears.
 func TestTrayUpdateKeepsFirstMenuCurrent(t *testing.T) {
@@ -57,4 +60,48 @@ func TestTrayUpdateKeepsFirstMenuCurrent(t *testing.T) {
 		}
 	}
 	t.Fatal("no \"Show window\" item")
+}
+
+func TestTrayShowsProblems(t *testing.T) {
+	app := &fakeTrayApp{}
+	st, _ := Preset("dark")
+	store := state.New(keyboard.Voyager)
+	tr := &tray{app: app, v: &view{store: store, st: &st},
+		visible: func() bool { return true }, theme: func() string { return "dark" }}
+	warnings := func() []string {
+		tr.update()
+		var out []string
+		for _, it := range tr.root.Items {
+			if strings.HasPrefix(it.Label, "⚠") {
+				if !it.Disabled {
+					t.Errorf("%q should not be clickable", it.Label)
+				}
+				out = append(out, it.Label)
+			}
+		}
+		return out
+	}
+
+	store.UpdateDevice(func(d *state.Device) { d.Status = "disconnected: cannot open keyboard" })
+	if got := warnings(); len(got) != 1 || got[0] != "⚠ Keyboard: disconnected: cannot open keyboard" {
+		t.Errorf("offline: warnings = %q", got)
+	}
+	offline := app.icon
+
+	store.UpdateDevice(func(d *state.Device) { d.Connected, d.Paired, d.Status = true, true, "connected" })
+	if got := warnings(); len(got) != 0 {
+		t.Errorf("connected: warnings = %q", got)
+	}
+	if bytes.Equal(offline, app.icon) {
+		t.Error("icon looks the same with and without a keyboard")
+	}
+
+	store.SetLayoutError(errors.New(strings.Repeat("é", 500)))
+	got := warnings()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "⚠ Layout: é") {
+		t.Fatalf("layout error: warnings = %q", got)
+	}
+	if n := len([]rune(got[0])); n > 100 {
+		t.Errorf("label is %d characters long, too wide for a menu", n)
+	}
 }

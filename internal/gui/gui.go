@@ -242,6 +242,9 @@ func Run(store *state.Store, opts Options) {
 			return err
 		})
 	}
+	// Subscribe before the tray reads the state, so it misses no change.
+	events, unsub := store.Subscribe()
+	defer unsub()
 	if da, ok := a.(desktop.App); ok && opts.Tray {
 		tr = &tray{app: da, v: v, handle: handle, applyOverlay: applyOverlay, overlay: fade != nil,
 			visible: func() bool { return visible }, theme: func() string { return curTheme }}
@@ -259,8 +262,6 @@ func Run(store *state.Store, opts Options) {
 		}
 	}()
 
-	events, unsub := store.Subscribe()
-	defer unsub()
 	go func() {
 		for e := range events {
 			fyne.Do(func() {

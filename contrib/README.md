@@ -22,7 +22,7 @@ Notes:
 
 - `zsaview quit` stays quit; a crash restarts it. Logs: `~/Library/Logs/zsaview.log`.
 - The plist hardcodes `/Users/carloluis.perez`; edit the paths for another user.
-- macOS ties the Input Monitoring/HID grant to the binary path. Grant it to `~/.local/bin/zsaview` on first run, and expect to re-grant after a rebuild.
+- No Input Monitoring permission is needed: zsaview reads the keyboard's raw HID interface, which macOS doesn't restrict (checked on macOS 27.3).
 
 ## App bundle and menu bar icon
 
@@ -32,4 +32,4 @@ macOS doesn't draw the overlay over full-screen apps while the app has a Dock ic
 
 - The menu bar icon shows the current layer number on the layer colour. Its menu switches theme, sets the split gap, toggles the overlay and changes position, scale, backdrop, auto-hide, follow, name and colour, and quits. Disable it with `--tray=false`.
 - If the icon is missing on a notched or crowded menu bar, check the overflow chevron or your menu bar manager.
-- Signing is ad-hoc by default. Set `SIGN_IDENTITY` to a stable (even self-signed) certificate to keep the Input Monitoring grant across rebuilds: `SIGN_IDENTITY="My Cert" make app`.
+- Signing is ad-hoc by default. Set `SIGN_IDENTITY` to sign with a certificate instead: `SIGN_IDENTITY="My Cert" make app`.

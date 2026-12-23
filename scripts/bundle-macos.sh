@@ -1,7 +1,6 @@
 #!/bin/sh
 # Builds zsaview.app: runs the overlay, with menu bar and Dock icons.
-# SIGN_IDENTITY: codesign identity; defaults to ad-hoc ("-"). A stable
-# (even self-signed) identity keeps the Input Monitoring grant across rebuilds.
+# SIGN_IDENTITY: codesign identity; defaults to ad-hoc ("-").
 set -eu
 
 cd "$(dirname "$0")/.."

@@ -59,3 +59,35 @@ func TestServerRoundTrip(t *testing.T) {
 		t.Error("unknown command should fail")
 	}
 }
+
+func TestLayerRange(t *testing.T) {
+	store := state.New(keyboard.Voyager)
+	srv := &Server{Store: store, Ctl: device.NewSim(store, "abc/def")}
+	ptr := func(n int) *int { return &n }
+
+	for _, req := range []Request{
+		{Cmd: "keys", Layer: ptr(state.MaxLayer + 1)},
+		{Cmd: "set-layer", Layer: ptr(256)},
+		{Cmd: "set-layer", Layer: ptr(-1)},
+		{Cmd: "inject", Kind: "layer", Layer: ptr(-1)},
+		{Cmd: "inject", Kind: "layer", Key: -1},
+	} {
+		if _, err := srv.dispatch(req); err == nil {
+			t.Errorf("%+v: out-of-range layer accepted", req)
+		}
+	}
+	if n := store.Layer().Index; n != 0 {
+		t.Errorf("rejected requests moved the layer to %d", n)
+	}
+
+	for _, req := range []Request{
+		{Cmd: "keys"},
+		{Cmd: "set-layer", Layer: ptr(state.MaxLayer)},
+		{Cmd: "inject", Kind: "layer", Layer: ptr(0)},
+		{Cmd: "inject", Kind: "keyup", Key: 51}, // a key index, not a layer
+	} {
+		if _, err := srv.dispatch(req); err != nil {
+			t.Errorf("%+v: %v", req, err)
+		}
+	}
+}

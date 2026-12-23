@@ -12,6 +12,9 @@ import (
 	"zsaview/internal/layout"
 )
 
+// MaxLayer is the highest layer number: QMK tracks at most 32 layers.
+const MaxLayer = 31
+
 type Device struct {
 	Connected bool   `json:"connected"`
 	Mode      string `json:"mode"` // "usb" or "sim"
@@ -272,7 +275,7 @@ func (s *Store) keyView(n, idx int) KeyView {
 		return kv
 	}
 	title := s.layerTitle
-	for ln := n; ln >= 0; ln-- {
+	for ln := min(n, MaxLayer); ln >= 0; ln-- {
 		l := s.layerByPos(ln)
 		if l == nil || idx >= len(l.Keys) {
 			continue

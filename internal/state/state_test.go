@@ -1,7 +1,9 @@
 package state
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"zsaview/internal/keyboard"
 	"zsaview/internal/layout"
@@ -72,5 +74,23 @@ func TestKeyEventsTrackPressedAndPublish(t *testing.T) {
 	s.UpdateDevice(func(d *Device) { d.Connected = false; d.Status = "gone" })
 	if p := s.Pressed(); len(p) != 0 {
 		t.Errorf("disconnect should clear pressed keys, got %+v", p)
+	}
+}
+
+func TestKeysHugeLayerReturns(t *testing.T) {
+	s := New(keyboard.Voyager)
+	s.SetLayout(testLayout(), "test")
+	done := make(chan []KeyView, 1)
+	go func() {
+		_, keys := s.Keys(math.MaxInt)
+		done <- keys
+	}()
+	select {
+	case keys := <-done:
+		if keys[0].Tap != "A" {
+			t.Errorf("key should fall through to base: %+v", keys[0])
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Keys is still scanning layers")
 	}
 }

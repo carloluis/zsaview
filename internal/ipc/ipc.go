@@ -133,10 +133,20 @@ func (s *Server) watch(c net.Conn, enc *json.Encoder) {
 	}
 }
 
+func checkLayer(n int) error {
+	if n < 0 || n > state.MaxLayer {
+		return fmt.Errorf("layer %d out of range (0-%d)", n, state.MaxLayer)
+	}
+	return nil
+}
+
 func (s *Server) dispatch(req Request) (any, error) {
 	layer := -1
 	if req.Layer != nil {
 		layer = *req.Layer
+		if err := checkLayer(layer); err != nil {
+			return nil, err
+		}
 	}
 	switch req.Cmd {
 	case "status":
@@ -169,6 +179,11 @@ func (s *Server) dispatch(req Request) (any, error) {
 		a := req.Key
 		if req.Layer != nil {
 			a = *req.Layer
+		}
+		if req.Kind == "layer" {
+			if err := checkLayer(a); err != nil {
+				return nil, err
+			}
 		}
 		return nil, s.Ctl.Inject(req.Kind, a, 0)
 	case "ui":

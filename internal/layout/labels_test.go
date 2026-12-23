@@ -44,6 +44,9 @@ func TestActionLabel(t *testing.T) {
 		{`{"code":"OSM","modifier":"KC_LEFT_SHIFT"}`, "OSM Shift"},
 		{`{"code":"ST_MACRO_0","macro":{"actions":[]}}`, "Macro"},
 		{`{"code":"KC_X","macro":null}`, "X"},
+		{`{"code":""}`, ""},
+		{`{"code":"KC_"}`, ""},
+		{`{"code":"OSM"}`, "OSM"},
 	}
 	for _, c := range cases {
 		var a Action

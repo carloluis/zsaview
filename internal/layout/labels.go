@@ -56,6 +56,9 @@ func CodeLabel(code string) string {
 	if l, ok := names[c]; ok {
 		return l
 	}
+	if c == "" {
+		return ""
+	}
 	if len(c) == 1 || (len(c) <= 3 && c[0] == 'F' && c != "F") {
 		return c // letters, digits, F-keys
 	}
@@ -114,7 +117,7 @@ func (a *Action) Label(layerTitle func(int) string) string {
 		return a.Code + " " + name
 	}
 	if a.Code == "OSM" {
-		return "OSM " + CodeLabel(a.Modifier)
+		return strings.TrimSpace("OSM " + CodeLabel(a.Modifier))
 	}
 	return a.Modifiers.prefix() + CodeLabel(a.Code)
 }

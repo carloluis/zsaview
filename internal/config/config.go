@@ -86,7 +86,10 @@ func Load(path string, explicit bool) (*File, error) {
 }
 
 // pathKeys hold file paths, resolved relative to the config file's directory.
-var pathKeys = map[string]bool{"layout-file": true, "socket": true, "theme": true}
+var pathKeys = map[string]bool{"layout-file": true, "socket": true, "theme": true, "font": true}
+
+// File extensions of the settings that take either a name or a path.
+var nameOrPathExts = map[string][]string{"theme": {".json"}, "font": {".ttf", ".otf", ".ttc"}}
 
 // String returns a setting as a flag value string.
 func (f *File) String(key string) (string, bool, error) {
@@ -122,8 +125,9 @@ func (f *File) resolvePath(key, s string) string {
 	if s == "" || filepath.IsAbs(s) || f.Path == "" {
 		return s
 	}
-	// "theme" may also be a preset name; only treat it as a path if it looks like one.
-	if key == "theme" && !strings.ContainsRune(s, filepath.Separator) && !strings.HasSuffix(s, ".json") {
+	// "theme" and "font" may also be names; only treat them as paths if they look like one.
+	if exts, ok := nameOrPathExts[key]; ok && !strings.ContainsRune(s, filepath.Separator) &&
+		!slices.Contains(exts, strings.ToLower(filepath.Ext(s))) {
 		return s
 	}
 	return filepath.Join(filepath.Dir(f.Path), s)

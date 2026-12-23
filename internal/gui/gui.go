@@ -50,12 +50,13 @@ type Options struct {
 	LayerColors map[int]color.NRGBA
 	Overlay     OverlayOptions
 	Style       Style
+	Font        Font
 	SplitGap    float64 // key units between the halves; keyboard.DefaultSplitGap is the physical layout
 	ThemeName   string  // preset name or file the Style came from; "" if inline
 	Tray        bool    // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
-	// CLI: show, hide, toggle, quit, theme (arg: preset name or file), gap
-	// (arg: split gap in key units).
+	// CLI: show, hide, toggle, quit, theme (arg: preset name or file), font
+	// (arg: family name or file), gap (arg: split gap in key units).
 	Control func(handler func(action, arg string) error)
 }
 
@@ -73,6 +74,21 @@ type appTheme struct {
 	fyne.Theme
 	light         bool
 	transparentBg bool
+	font          Font
+}
+
+// Font keeps the built-in monospace (status line) and symbol fonts. Glyphs a
+// custom font lacks still fall back to the built-in ones.
+func (t appTheme) Font(s fyne.TextStyle) fyne.Resource {
+	if !s.Monospace && !s.Symbol {
+		if s.Bold && t.font.bold != nil {
+			return t.font.bold
+		}
+		if !s.Bold && t.font.regular != nil {
+			return t.font.regular
+		}
+	}
+	return t.Theme.Font(s)
 }
 
 func (t appTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
@@ -94,9 +110,10 @@ func Run(store *state.Store, opts Options) {
 		opts.Style, _ = Preset("dark")
 	}
 	a := app.NewWithID("io.zsaview")
+	curFont := opts.Font
 	setAppTheme := func(s Style) {
 		a.Settings().SetTheme(appTheme{Theme: theme.DefaultTheme(), light: s.isLight(),
-			transparentBg: opts.Overlay.Enabled})
+			transparentBg: opts.Overlay.Enabled, font: curFont})
 	}
 	setAppTheme(opts.Style)
 	v := newView(store, opts)
@@ -190,6 +207,13 @@ func Run(store *state.Store, opts Options) {
 				v.setStyle(s)
 				curTheme = arg
 			}
+		case "font":
+			var f Font
+			if f, err = LoadFont(arg); err == nil {
+				curFont = f
+				setAppTheme(*v.st)
+				v.setStyle(*v.st) // re-measure the labels
+			}
 		case "overlay":
 			var update OverlayUpdate
 			if err = json.Unmarshal([]byte(arg), &update); err == nil {
@@ -204,7 +228,7 @@ func Run(store *state.Store, opts Options) {
 			// Let the CLI reply go out before the app exits.
 			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 		default:
-			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, overlay, gap, quit)", action)
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, font, overlay, gap, quit)", action)
 		}
 		if tr != nil {
 			tr.update()

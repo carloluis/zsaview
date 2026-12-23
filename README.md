@@ -38,6 +38,7 @@ Objective-C cgo package. It needs Xcode 15 or later.
 ```sh
 ./zsaview                         # window; layout auto-detected from the keyboard
 ./zsaview --split-gap 0           # narrow window: no space between the halves
+./zsaview --font "Menlo"          # another label font
 ./zsaview --on-top                # overlay mode
 ./zsaview --layout https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0
 ./zsaview --headless              # no window, CLI only
@@ -117,6 +118,22 @@ A running window or overlay resizes with the gap and keeps its key size. In wind
 the window smaller than the keys' usual size; hold labels that no longer fit are shortened, and the layer
 buttons scroll.
 
+### Fonts
+
+`--font` sets the font of the key labels, layer name and layer buttons. It takes the family name of an
+installed font or a `.ttf`, `.otf` or `.ttc` file. It works in window and overlay mode, as a config key
+(`"font": "JetBrains Mono"`), and on a running instance:
+
+```sh
+zsaview set-font "Hack Nerd Font"
+zsaview set-font ~/Library/Fonts/MyFont-Medium.ttf
+zsaview set-font default                    # back to the built-in font
+```
+
+A family name uses its Regular and Bold faces. A file is used for both, and a `.ttc` file provides its first
+face. Characters the font lacks come from the built-in fonts, and the window's status line stays monospace.
+Label sizes and bold tap labels are theme settings (`tap_size`, `hold_size`, `bold_tap`).
+
 ### Themes
 
 `--theme` takes a built-in preset (`dark`, the default, `light`, `nord` or `contrast`) or a JSON file.
@@ -184,7 +201,7 @@ allowed.
 - **Precedence:** command-line flags override the config file, which overrides the built-in defaults.
   For example, `zsaview --overlay=false` opens the normal window even with the config above.
 - **`theme`:** a preset name, a path to a theme file, or an inline theme object as shown.
-- **Relative paths** in `theme`, `layout-file` and `socket` are resolved against the config file's
+- **Relative paths** in `theme`, `font`, `layout-file` and `socket` are resolved against the config file's
   directory, and `~` is expanded.
 - **`socket`:** query commands such as `zsaview status` also read it, so they find the running instance.
   `$ZSAVIEW_SOCKET` takes priority over the file.
@@ -208,6 +225,7 @@ zsaview reload                     # re-fetch the layout from Oryx
 zsaview show | hide | toggle       # window/overlay visibility
 zsaview set-overlay pos=top-right scale=0.7 fade=3s
 zsaview set-gap 1                  # space between the halves (0-8)
+zsaview set-font "Menlo"           # label font (family, file or "default")
 zsaview quit                       # stop the running instance (window, overlay or --headless)
 zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)

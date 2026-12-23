@@ -139,6 +139,20 @@ func TestCommentsAndTrailingCommas(t *testing.T) {
 	}
 }
 
+func TestFontNameIsNotAPath(t *testing.T) {
+	for in, isPath := range map[string]bool{"JetBrains Mono": false, "default": false,
+		"mine.TTF": true, "fonts/mine": true} {
+		f, _ := Load(write(t, `{"font": "`+in+`"}`), true)
+		want := in
+		if isPath {
+			want = filepath.Join(filepath.Dir(f.Path), in)
+		}
+		if s, _, _ := f.String("font"); s != want {
+			t.Errorf("%s: got %q, want %q", in, s, want)
+		}
+	}
+}
+
 func TestThemePresetNameIsNotAPath(t *testing.T) {
 	f, _ := Load(write(t, `{"theme": "nord"}`), true)
 	if s, _, _ := f.String("theme"); s != "nord" {

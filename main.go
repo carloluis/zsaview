@@ -34,6 +34,8 @@ Run the app:
       --layout-file PATH          load a saved layout JSON instead of Oryx
       --on-top                    keep the window above other windows
       --theme NAME|FILE           theme preset (dark, light, nord, contrast) or JSON theme file
+      --font NAME|FILE            label font: installed family name (e.g. Menlo) or a
+                                  .ttf/.otf/.ttc file (default: built-in)
       --split-gap N               space between the halves in key widths 0-8 (default 4);
                                   smaller values make the window narrower
       --overlay                   HUD mode: borderless, translucent, click-through, above all
@@ -70,6 +72,7 @@ Control:
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
+  zsaview set-font NAME|FILE     switch the running instance's font ("default" resets it)
   zsaview set-gap N              change the space between the halves (0-8)
   zsaview set-overlay NAME=VALUE [, ...]
                                  update a live overlay (pos, scale, fade, opacity, bg, follow, name, swatch)
@@ -149,6 +152,7 @@ type runFlags struct {
 	ov                                 gui.OverlayOptions
 	onTop, headless, tray              *bool
 	swatch, layerColors, themeArg, pos *string
+	font                               *string
 	splitGap                           *float64
 }
 
@@ -170,6 +174,7 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	r.swatch = fs.String("layer-swatch", gui.SwatchPalette, "")
 	r.layerColors = fs.String("layer-colors", "", "")
 	r.themeArg = fs.String("theme", "dark", "")
+	r.font = fs.String("font", "", "")
 	r.splitGap = fs.Float64("split-gap", keyboard.DefaultSplitGap, "")
 	fs.BoolVar(&ov.Enabled, "overlay", false, "")
 	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
@@ -239,6 +244,13 @@ func run(args []string) error {
 		return err
 	}
 
+	var labelFont gui.Font
+	if !*headless {
+		if labelFont, err = gui.LoadFont(*r.font); err != nil {
+			return err
+		}
+	}
+
 	a, err := app.Start(opts)
 	if err != nil {
 		return err
@@ -266,7 +278,7 @@ func run(args []string) error {
 	}
 	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,
 		LayerColors: colors, Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, Control: a.SetUI,
-		SplitGap: *r.splitGap})
+		SplitGap: *r.splitGap, Font: labelFont})
 	return nil
 }
 
@@ -318,6 +330,15 @@ func client(cmd string, args []string) error {
 			arg, _ = filepath.Abs(arg) // the server may run in another directory
 		}
 		req = ipc.Request{Cmd: "ui", Kind: "theme", Arg: arg}
+	case "set-font":
+		if len(args) < 1 {
+			return fmt.Errorf(`set-font: missing family name, font file or "default"`)
+		}
+		arg := args[0]
+		if gui.IsFontFile(arg) {
+			arg, _ = filepath.Abs(arg) // the server may run in another directory
+		}
+		req = ipc.Request{Cmd: "ui", Kind: "font", Arg: arg}
 	case "set-gap":
 		if len(args) < 1 {
 			return fmt.Errorf("set-gap: missing gap in key widths (0-8)")

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -173,13 +174,20 @@ func Fetch(ctx context.Context, ref Ref, geometry string) (*Layout, error) {
 	return res, nil
 }
 
-// CachePath is where a fetched layout revision is stored for offline use.
-func CachePath(ref Ref) string {
+var safeID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// cachePath is where a fetched layout revision is stored for offline use. The
+// IDs end up in a file name and may come from the server, so odd ones are
+// rejected.
+func cachePath(ref Ref) (string, error) {
+	if !safeID.MatchString(ref.HashID) || !safeID.MatchString(ref.Revision) {
+		return "", fmt.Errorf("unexpected layout id %q", ref)
+	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "zsaview", ref.HashID+"-"+ref.Revision+".json")
+	return filepath.Join(dir, "zsaview", ref.HashID+"-"+ref.Revision+".json"), nil
 }
 
 func LoadFile(path string) (*Layout, error) {
@@ -197,12 +205,23 @@ func LoadFile(path string) (*Layout, error) {
 	return &l, nil
 }
 
-func SaveFile(path string, l *Layout) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// saveCache stores l for offline use, readable only by the user: macros can
+// hold typed secrets.
+func saveCache(ref Ref, l *Layout) error {
+	path, err := cachePath(ref)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(l, "", "  ")
-	return os.WriteFile(path, b, 0o644)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return err
+	}
+	// Older versions created both with wider permissions.
+	return errors.Join(os.Chmod(dir, 0o700), os.Chmod(path, 0o600))
 }
 
 // Download fetches from Oryx and caches the result. Like Load, it also
@@ -212,9 +231,9 @@ func Download(ctx context.Context, ref Ref, geometry string) (*Layout, string, e
 	if err != nil {
 		return nil, "", err
 	}
-	_ = SaveFile(CachePath(ref), l)
+	_ = saveCache(ref, l)
 	if ref.Revision == "latest" {
-		_ = SaveFile(CachePath(Ref{ref.HashID, l.Revision}), l)
+		_ = saveCache(Ref{ref.HashID, l.Revision}, l)
 	}
 	return l, "oryx", nil
 }
@@ -226,9 +245,10 @@ func Load(ctx context.Context, ref Ref, geometry string) (*Layout, string, error
 	if err == nil {
 		return l, src, nil
 	}
-	cache := CachePath(ref)
-	if cached, cerr := LoadFile(cache); cerr == nil {
-		return cached, cache, nil
+	if cache, cerr := cachePath(ref); cerr == nil {
+		if cached, cerr := LoadFile(cache); cerr == nil {
+			return cached, cache, nil
+		}
 	}
 	return nil, "", err
 }

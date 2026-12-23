@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"zsaview/internal/device"
 	"zsaview/internal/ipc"
@@ -29,15 +30,32 @@ type App struct {
 
 	opts   Options
 	srv    *ipc.Server
+	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu  sync.Mutex
-	ref *layout.Ref
+	fetch, download fetchFunc // layout.Load and layout.Download, except in tests
+	retryMin        time.Duration
+
+	mu       sync.Mutex
+	ref      *layout.Ref // the wanted layout
+	shown    layout.Ref  // the layout in the store
+	stopLoad context.CancelFunc
 }
+
+type fetchFunc func(ctx context.Context, ref layout.Ref, geometry string) (*layout.Layout, string, error)
+
+// Failed layout loads are retried after retryMin, doubling up to retryMax.
+const (
+	retryMin = 5 * time.Second
+	retryMax = 5 * time.Minute
+)
+
+var errSuperseded = errors.New("interrupted by another layout load")
 
 func Start(opts Options) (*App, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &App{Store: state.New(keyboard.Voyager), opts: opts, cancel: cancel}
+	a := &App{Store: state.New(keyboard.Voyager), opts: opts, ctx: ctx, cancel: cancel,
+		fetch: layout.Load, download: layout.Download, retryMin: retryMin}
 
 	if opts.Sim {
 		a.Ctl = device.NewSim(a.Store, opts.Firmware)
@@ -67,7 +85,7 @@ func Start(opts Options) (*App, error) {
 			a.Close()
 			return nil, err
 		}
-		a.load(ctx, ref)
+		a.load(ref, false)
 	}
 	if opts.LayoutFile == "" && opts.Layout == "" {
 		go a.followFirmware(ctx)
@@ -91,7 +109,7 @@ func (a *App) followFirmware(ctx context.Context) {
 			a.Store.SetLayoutError(fmt.Errorf("firmware %q has no Oryx layout id; use --layout", fw))
 			return
 		}
-		a.load(ctx, ref)
+		a.load(ref, false)
 	}
 	check()
 	for {
@@ -109,22 +127,72 @@ func (a *App) followFirmware(ctx context.Context) {
 	}
 }
 
-func (a *App) load(ctx context.Context, ref layout.Ref) {
+// load gets ref in the background, replacing any load still in progress, and
+// retries until a layout for ref is shown. The first attempt's result is sent
+// on the returned channel. A reload must reach Oryx: its first attempt doesn't
+// fall back to the cache.
+func (a *App) load(ref layout.Ref, reload bool) <-chan error {
 	a.mu.Lock()
-	a.ref = &ref
+	if a.stopLoad != nil {
+		a.stopLoad()
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.ref, a.stopLoad = &ref, cancel
 	a.mu.Unlock()
+
+	first := make(chan error, 1)
 	go func() {
-		l, src, err := layout.Load(ctx, ref, keyboard.Voyager.Name)
-		if err != nil {
-			log.Printf("layout %s: %v", ref, err)
-			a.Store.SetLayoutError(err)
-			return
+		defer cancel()
+		fetch := a.fetch
+		if reload {
+			fetch = a.download
 		}
-		a.Store.SetLayout(l, src)
+		logged := ""
+		for delay := a.retryMin; ; delay = min(2*delay, retryMax) {
+			l, src, err := fetch(ctx, ref, keyboard.Voyager.Name)
+			done, err := a.finishLoad(ctx, ref, l, src, err)
+			if err != nil && err != errSuperseded && err.Error() != logged {
+				logged = err.Error()
+				log.Printf("layout %s: %v", ref, err)
+			}
+			select {
+			case first <- err:
+			default:
+			}
+			if done {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(delay):
+			}
+			fetch = a.fetch
+		}
 	}()
+	return first
 }
 
-// Reload re-fetches the current layout from Oryx.
+// finishLoad stores the outcome of one attempt; done means no retry is needed.
+func (a *App) finishLoad(ctx context.Context, ref layout.Ref, l *layout.Layout, src string, err error) (done bool, _ error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ctx.Err() != nil { // a newer load owns the state now
+		return true, errSuperseded
+	}
+	if err == nil {
+		a.shown = ref
+		a.Store.SetLayout(l, src)
+		return true, nil
+	}
+	if a.shown == ref { // failed reload: the layout on screen is still right
+		return true, err
+	}
+	a.Store.SetLayoutError(err)
+	return false, err
+}
+
+// Reload re-fetches the current layout from Oryx and waits for the result.
 func (a *App) Reload() error {
 	a.mu.Lock()
 	ref := a.ref
@@ -132,8 +200,7 @@ func (a *App) Reload() error {
 	if ref == nil {
 		return errors.New("no Oryx layout to reload")
 	}
-	a.load(context.Background(), *ref)
-	return nil
+	return <-a.load(*ref, true)
 }
 
 // SetUI exposes window actions (show, hide, toggle, theme, quit) to the CLI.

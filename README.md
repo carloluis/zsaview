@@ -11,7 +11,8 @@ All internal state can be queried from the shell.
   keyboard streams `LAYER`, `KEYDOWN` and `KEYUP` (matrix row/col) events.
 - **Layout**: the keyboard reports its firmware id (`layoutHash/revision`). zsaview fetches that exact
   revision from Oryx's GraphQL API (`oryx.zsa.io/graphql`) and caches it in `~/Library/Caches/zsaview/`
-  for offline use. Override it with `--layout` or `--layout-file`.
+  for offline use. If the layout is neither downloadable nor cached, zsaview keeps retrying, at first after
+  5 seconds and then less often, up to every 5 minutes. Override it with `--layout` or `--layout-file`.
 - **CLI**: the running app serves newline-delimited JSON on a Unix socket. The same binary acts as the client.
 
 Your keyboard firmware must come from Oryx (any recent layout). Keymapp and zsaview can run at the same time.
@@ -225,7 +226,7 @@ zsaview keys 1                     # keys of layer 1 (transparent keys resolved)
 zsaview pressed
 zsaview watch | jq -c 'select(.type=="layer")'   # stream events
 zsaview set-layer 2                # move the keyboard to layer 2
-zsaview reload                     # re-fetch the layout from Oryx
+zsaview reload                     # re-fetch the layout from Oryx; fails if the download does
 zsaview show | hide | toggle       # window/overlay visibility
 zsaview set-overlay pos=top-right scale=0.7 fade=3s
 zsaview set-gap 1                  # space between the halves (0-8)

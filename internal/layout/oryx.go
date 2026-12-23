@@ -205,18 +205,28 @@ func SaveFile(path string, l *Layout) error {
 	return os.WriteFile(path, b, 0o644)
 }
 
-// Load fetches from Oryx, caching on success and falling back to the cache.
-// It returns where the layout came from ("oryx" or the cache path).
-func Load(ctx context.Context, ref Ref, geometry string) (*Layout, string, error) {
-	cache := CachePath(ref)
+// Download fetches from Oryx and caches the result. Like Load, it also
+// returns where the layout came from.
+func Download(ctx context.Context, ref Ref, geometry string) (*Layout, string, error) {
 	l, err := Fetch(ctx, ref, geometry)
-	if err == nil {
-		_ = SaveFile(cache, l)
-		if ref.Revision == "latest" {
-			_ = SaveFile(CachePath(Ref{ref.HashID, l.Revision}), l)
-		}
-		return l, "oryx", nil
+	if err != nil {
+		return nil, "", err
 	}
+	_ = SaveFile(CachePath(ref), l)
+	if ref.Revision == "latest" {
+		_ = SaveFile(CachePath(Ref{ref.HashID, l.Revision}), l)
+	}
+	return l, "oryx", nil
+}
+
+// Load is Download, falling back to the cache. It returns where the layout
+// came from ("oryx" or the cache path).
+func Load(ctx context.Context, ref Ref, geometry string) (*Layout, string, error) {
+	l, src, err := Download(ctx, ref, geometry)
+	if err == nil {
+		return l, src, nil
+	}
+	cache := CachePath(ref)
 	if cached, cerr := LoadFile(cache); cerr == nil {
 		return cached, cache, nil
 	}

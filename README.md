@@ -99,8 +99,9 @@ The colour square before the layer name shows the layer's colour. Configure it w
 ### Menu bar icon
 
 In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
-Its menu shows or hides zsaview, switches the theme, sets the split gap and quits. In overlay mode it also
-changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
+Its menu shows or hides zsaview, switches the theme, sets the split gap, resets saved changes and quits. In
+overlay mode it also changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it
+with `--tray=false`.
 
 The icon turns grey with a dash while no keyboard is connected. Keyboard and layout errors appear at the top of
 the menu, marked ⚠.
@@ -203,7 +204,8 @@ allowed.
 }
 ```
 
-- **Precedence:** command-line flags override the config file, which overrides the built-in defaults.
+- **Precedence:** command-line flags override [saved changes](#saved-changes), which override the config file,
+  which overrides the built-in defaults.
   For example, `zsaview --overlay=false` opens the normal window even with the config above.
 - **`theme`:** a preset name, a path to a theme file, or an inline theme object as shown.
 - **Relative paths** in `theme`, `font`, `layout-file` and `socket` are resolved against the config file's
@@ -215,6 +217,16 @@ allowed.
   and syntax errors report `file:line:column`.
 - **Inspecting:** `zsaview config` shows which file is used, the settings it contains and any unknown-key
   warnings, so you can check a config without starting the app.
+
+### Saved changes
+
+Changes made while zsaview runs, from the menu bar or with `set-theme`, `set-font`, `set-gap` and `set-overlay`,
+are kept for the next start. They go in `state.json` next to the config file (`NAME.state.json` for
+`--config NAME.json`); the config file itself is never modified.
+
+A saved change also wins over a later edit of the same setting in the config file. To go back to the config file,
+choose **Reset to config** in the menu bar menu or run `zsaview reset`. `zsaview config` lists the saved changes.
+If they no longer work, for example because a theme file was deleted, zsaview warns and starts without them.
 
 ## Query from the shell
 
@@ -231,6 +243,7 @@ zsaview show | hide | toggle       # window/overlay visibility
 zsaview set-overlay pos=top-right scale=0.7 fade=3s
 zsaview set-gap 1                  # space between the halves (0-8)
 zsaview set-font "Menlo"           # label font (family, file or "default")
+zsaview reset                      # forget saved changes, back to the config file
 zsaview quit                       # stop the running instance (window, overlay or --headless)
 zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)

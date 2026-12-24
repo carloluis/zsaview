@@ -182,6 +182,8 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 			t.item("Show layer name", o.ShowName, t.setOverlay(func(u *OverlayUpdate) { u.ShowName = &showName })),
 			t.item("Show layer colour", o.ShowSwatch, t.setOverlay(func(u *OverlayUpdate) { u.ShowSwatch = &showSwatch })))
 	}
+	items = append(items, fyne.NewMenuItemSeparator(),
+		t.item("Reset to config", false, func() error { return t.handle("reset", "") }))
 	// Fyne only appends its own Quit after building the menu, so it never shows.
 	quit := t.item("Quit", false, func() error { return t.handle("quit", "") })
 	quit.IsQuit = true

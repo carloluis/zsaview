@@ -1,8 +1,13 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"zsaview/internal/config"
+	"zsaview/internal/gui"
 )
 
 func TestCommandAppliesAppArgsToRunOnly(t *testing.T) {
@@ -32,5 +37,108 @@ func TestWantsHelp(t *testing.T) {
 		if wantsHelp(args) {
 			t.Errorf("%v: unexpected help", args)
 		}
+	}
+}
+
+// writeConfig returns the path of a config file with the given contents.
+func writeConfig(t *testing.T, body string) string {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func load(t *testing.T, cfgPath string, args ...string) *settings {
+	t.Helper()
+	cfg, err := config.Load(cfgPath, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := loadWithSaved(args, cfg, config.SavedPath(cfgPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Every live overlay change must come back unchanged on the next start.
+func TestOverlayChangesSurviveRestart(t *testing.T) {
+	cfgPath := writeConfig(t, `{"overlay": true, "overlay-scale": 2}`)
+	for _, pos := range []string{"top-right", "33.3,7"} {
+		u, err := gui.ParseOverlayUpdate([]string{"pos=" + pos, "scale=0.6", "fade=1m30s", "opacity=0.5", "bg=0",
+			"follow=false", "name=false", "swatch=false"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := u.Apply(load(t, cfgPath).gui.Overlay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := config.Save(config.SavedPath(cfgPath), u.Settings(want)); err != nil {
+			t.Fatal(err)
+		}
+		if got := load(t, cfgPath).gui.Overlay; got != want {
+			t.Errorf("pos=%s: got %+v, want %+v", pos, got, want)
+		}
+	}
+}
+
+func TestSavedChangesPrecedenceAndReset(t *testing.T) {
+	cfgPath := writeConfig(t, `{"theme": {"extends": "light"}, "split-gap": 1, "overlay-scale": 2}`)
+	savedPath := config.SavedPath(cfgPath)
+	if err := config.Save(savedPath, map[string]any{"theme": "nord", "split-gap": 3.0}); err != nil {
+		t.Fatal(err)
+	}
+	s := load(t, cfgPath, "--split-gap", "0").gui
+	if s.ThemeName != "nord" {
+		t.Errorf("theme = %q, the saved one should beat the config's inline theme", s.ThemeName)
+	}
+	if s.SplitGap != 0 {
+		t.Errorf("split gap = %g, the command line should beat the saved value", s.SplitGap)
+	}
+	if s.Overlay.Scale != 2 {
+		t.Errorf("scale = %g, settings that weren't changed should come from the config", s.Overlay.Scale)
+	}
+
+	o, err := resetSaved(nil, cfgPath, true, savedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.ThemeName != "" || o.SplitGap != 1 {
+		t.Errorf("after reset: theme %q, split gap %g; want the config's", o.ThemeName, o.SplitGap)
+	}
+	if _, err := os.Stat(savedPath); !os.IsNotExist(err) {
+		t.Errorf("saved changes still exist: %v", err)
+	}
+	if _, err := resetSaved(nil, cfgPath, true, savedPath); err != nil {
+		t.Errorf("reset with nothing saved: %v", err)
+	}
+}
+
+// E.g. the LaunchAgent would otherwise restart the app in a loop.
+func TestBadSavedChangesDoNotStopTheApp(t *testing.T) {
+	cfgPath := writeConfig(t, `{"split-gap": 1}`)
+	savedPath := config.SavedPath(cfgPath)
+	for name, body := range map[string]string{
+		"missing theme file": `{"theme": "/no/such/theme.json", "split-gap": 3}`,
+		"out of range":       `{"split-gap": 99}`,
+		"wrong type":         `{"split-gap": []}`,
+		"syntax error":       `{`,
+	} {
+		if err := os.WriteFile(savedPath, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := load(t, cfgPath).gui.SplitGap; got != 1 {
+			t.Errorf("%s: split gap = %g, want the config's", name, got)
+		}
+	}
+	// A bad config file is still an error, saved changes or not.
+	cfg, err := config.Load(writeConfig(t, `{"split-gap": 99}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadWithSaved(nil, cfg, savedPath); err == nil {
+		t.Error("bad config accepted")
 	}
 }

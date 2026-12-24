@@ -57,8 +57,14 @@ type Options struct {
 	Tray        bool    // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
 	// CLI: show, hide, toggle, quit, theme (arg: preset name or file), font
-	// (arg: family name or file), gap (arg: split gap in key units).
+	// (arg: family name or file), gap (arg: split gap in key units), reset.
 	Control func(handler func(action, arg string) error)
+	// Save, if set, keeps live changes for the next start. Keys are `run`
+	// flag names.
+	Save func(changes map[string]any) error
+	// Reset, if set, discards the saved changes and returns the options as
+	// they are without them.
+	Reset func() (Options, error)
 }
 
 // ValidateSplitGap checks a split gap given in key units.
@@ -161,10 +167,7 @@ func Run(store *state.Store, opts Options) {
 		// The resize lands after this call; reposition once the new size is applied.
 		fyne.Do(func() { _ = fade.native.setOptions(o) })
 	}
-	applyGap := func(gap float64) error {
-		if err := ValidateSplitGap(gap); err != nil {
-			return err
-		}
+	setGap := func(gap float64) {
 		unit, width := v.keyUnit(), v.geo.Width
 		v.setSplitGap(gap)
 		if fade != nil {
@@ -174,7 +177,28 @@ func Run(store *state.Store, opts Options) {
 			size := w.Canvas().Size()
 			w.Resize(fyne.NewSize(size.Width+unit*float32(v.geo.Width-width), size.Height))
 		}
+	}
+	setOverlay := func(next OverlayOptions) error {
+		if err := fade.setOptions(next); err != nil {
+			return err
+		}
+		v.setOverlay(next)
+		w.SetContent(v.root)
+		fitOverlay(next)
 		return nil
+	}
+	setLook := func(s Style, name string, f Font) {
+		curTheme, curFont = name, f
+		setAppTheme(s)
+		v.setStyle(s) // also re-measures the labels
+	}
+	save := func(changes map[string]any) {
+		if opts.Save == nil {
+			return
+		}
+		if err := opts.Save(changes); err != nil {
+			log.Printf("saving changes: %v", err)
+		}
 	}
 	applyOverlay := func(update OverlayUpdate) error {
 		if fade == nil {
@@ -184,12 +208,29 @@ func Run(store *state.Store, opts Options) {
 		if err != nil {
 			return err
 		}
-		if err = fade.setOptions(next); err != nil {
+		if err = setOverlay(next); err != nil {
 			return err
 		}
-		v.setOverlay(next)
-		w.SetContent(v.root)
-		fitOverlay(next)
+		save(update.Settings(next))
+		return nil
+	}
+	reset := func() error {
+		if opts.Reset == nil {
+			return errors.New("reset not supported")
+		}
+		o, err := opts.Reset()
+		if err != nil {
+			return err
+		}
+		if fade != nil {
+			// These two are fixed at startup.
+			o.Overlay.Enabled, o.Overlay.Dock = true, v.opts.Overlay.Dock
+			if err := setOverlay(o.Overlay); err != nil {
+				return err
+			}
+		}
+		setLook(o.Style, o.ThemeName, o.Font)
+		setGap(o.SplitGap)
 		return nil
 	}
 	handle := func(action, arg string) error {
@@ -204,16 +245,14 @@ func Run(store *state.Store, opts Options) {
 		case "theme":
 			var s Style
 			if s, err = LoadStyle(arg); err == nil {
-				setAppTheme(s)
-				v.setStyle(s)
-				curTheme = arg
+				setLook(s, arg, curFont)
+				save(map[string]any{"theme": arg})
 			}
 		case "font":
 			var f Font
 			if f, err = LoadFont(arg); err == nil {
-				curFont = f
-				setAppTheme(*v.st)
-				v.setStyle(*v.st) // re-measure the labels
+				setLook(*v.st, curTheme, f)
+				save(map[string]any{"font": arg})
 			}
 		case "overlay":
 			var update OverlayUpdate
@@ -222,14 +261,20 @@ func Run(store *state.Store, opts Options) {
 			}
 		case "gap":
 			var gap float64
-			if gap, err = strconv.ParseFloat(arg, 64); err == nil {
-				err = applyGap(gap)
+			if gap, err = strconv.ParseFloat(arg, 64); err != nil {
+				break
 			}
+			if err = ValidateSplitGap(gap); err == nil {
+				setGap(gap)
+				save(map[string]any{"split-gap": gap})
+			}
+		case "reset":
+			err = reset()
 		case "quit":
 			// Let the CLI reply go out before the app exits.
 			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 		default:
-			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, font, overlay, gap, quit)", action)
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, font, overlay, gap, reset, quit)", action)
 		}
 		if tr != nil {
 			tr.update()

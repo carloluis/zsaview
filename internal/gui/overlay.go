@@ -157,6 +157,37 @@ func (u OverlayUpdate) Apply(o OverlayOptions) (OverlayOptions, error) {
 	return o, o.Validate()
 }
 
+// Settings returns the settings u changes, with their values in o, keyed by
+// `run` flag name.
+func (u OverlayUpdate) Settings(o OverlayOptions) map[string]any {
+	m := map[string]any{}
+	if u.Opacity != nil {
+		m["overlay-opacity"] = o.Opacity
+	}
+	if u.BgAlpha != nil {
+		m["overlay-bg"] = o.BgAlpha
+	}
+	if u.Scale != nil {
+		m["overlay-scale"] = o.Scale
+	}
+	if u.PosX != nil || u.PosY != nil {
+		m["overlay-pos"] = formatOverlayPos(o.PosX, o.PosY)
+	}
+	if u.Fade != nil {
+		m["overlay-fade"] = o.Fade.String()
+	}
+	if u.Follow != nil {
+		m["overlay-follow"] = o.Follow
+	}
+	if u.ShowName != nil {
+		m["overlay-name"] = o.ShowName
+	}
+	if u.ShowSwatch != nil {
+		m["overlay-swatch"] = o.ShowSwatch
+	}
+	return m
+}
+
 // Named overlay positions, as X,Y fractions of the free screen area
 // (0,0 = bottom-left), with a small inset from the edges.
 var overlayPositions = map[string][2]float64{
@@ -188,6 +219,16 @@ func ParseOverlayPos(s string) (x, y float64, err error) {
 			strings.Join(OverlayPositionNames, ", "), s)
 	}
 	return x / 100, y / 100, nil
+}
+
+// formatOverlayPos is the inverse of ParseOverlayPos.
+func formatOverlayPos(x, y float64) string {
+	for name, p := range overlayPositions {
+		if p[0] == x && p[1] == y {
+			return name
+		}
+	}
+	return fmt.Sprintf("%g,%g", x*100, y*100)
 }
 
 func (o OverlayOptions) Validate() error {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -78,6 +79,7 @@ Control:
   zsaview set-gap N              change the space between the halves (0-8)
   zsaview set-overlay NAME=VALUE [, ...]
                                  update a live overlay (pos, scale, fade, opacity, bg, follow, name, swatch)
+  zsaview reset                  forget saved changes (set-*, menu bar) and go back to the config file
   zsaview quit                   quit the running instance
   zsaview inject layer N | keydown K | keyup K | tap K   (--sim only; K = key index 0-51)
 
@@ -191,15 +193,17 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	return fs, r
 }
 
-func run(args []string) error {
-	cfgPath, explicit := config.PathFromArgs(args)
-	cfg, err := config.Load(cfgPath, explicit)
-	if err != nil {
-		return err
-	}
-	fs, r := newRunFlags()
+// settings are the resolved `run` options.
+type settings struct {
+	app      app.Options
+	gui      gui.Options
+	headless bool
+}
 
-	// Precedence: command line > config file > defaults ($ZSAVIEW_SOCKET beats the file).
+// loadSettings merges the settings. Precedence: command line > saved changes >
+// config file > defaults ($ZSAVIEW_SOCKET beats the file).
+func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
+	fs, r := newRunFlags()
 	inlineTheme, hasInlineTheme := cfg.Object("theme")
 	var skip []string
 	if hasInlineTheme {
@@ -208,59 +212,97 @@ func run(args []string) error {
 	if os.Getenv("ZSAVIEW_SOCKET") != "" {
 		skip = append(skip, "socket")
 	}
-	warnings, err := cfg.Apply(fs, skip...)
-	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, "zsaview: warning:", w)
+	if _, err := cfg.Apply(fs, skip...); err != nil {
+		return nil, err
 	}
-	if err != nil {
-		return err
+	if _, err := saved.Apply(fs); err != nil {
+		return nil, err
 	}
 	_ = fs.Parse(args)
-	opts, ov := r.opts, r.ov
-	onTop, headless, swatch, layerColors, themeArg, pos := r.onTop, r.headless, r.swatch, r.layerColors, r.themeArg, r.pos
+	ov := r.ov
 
-	if !slices.Contains(gui.SwatchModes, *swatch) {
-		return fmt.Errorf("--layer-swatch: want one of %v, got %q", gui.SwatchModes, *swatch)
+	if !slices.Contains(gui.SwatchModes, *r.swatch) {
+		return nil, fmt.Errorf("--layer-swatch: want one of %v, got %q", gui.SwatchModes, *r.swatch)
 	}
-	colors, err := gui.ParseLayerColors(*layerColors)
+	colors, err := gui.ParseLayerColors(*r.layerColors)
 	if err != nil {
-		return fmt.Errorf("--layer-colors: %w", err)
+		return nil, fmt.Errorf("--layer-colors: %w", err)
 	}
-	if ov.PosX, ov.PosY, err = gui.ParseOverlayPos(*pos); err != nil {
-		return fmt.Errorf("--overlay-pos: %w", err)
+	if ov.PosX, ov.PosY, err = gui.ParseOverlayPos(*r.pos); err != nil {
+		return nil, fmt.Errorf("--overlay-pos: %w", err)
 	}
 	if err := ov.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := gui.ValidateSplitGap(*r.splitGap); err != nil {
-		return fmt.Errorf("--split-gap: %w", err)
+		return nil, fmt.Errorf("--split-gap: %w", err)
 	}
 	var style gui.Style
 	themeName := ""
-	if hasInlineTheme && !config.FlagGiven(args, "theme") {
+	_, savedTheme := saved.Settings["theme"]
+	if hasInlineTheme && !savedTheme && !config.FlagGiven(args, "theme") {
 		style, err = gui.ParseStyle(cfg.Path+" (theme)", inlineTheme)
 	} else {
-		style, err = gui.LoadStyle(*themeArg)
-		themeName = *themeArg
+		style, err = gui.LoadStyle(*r.themeArg)
+		themeName = *r.themeArg
 	}
+	if err != nil {
+		return nil, err
+	}
+	var labelFont gui.Font
+	if !*r.headless {
+		if labelFont, err = gui.LoadFont(*r.font); err != nil {
+			return nil, err
+		}
+	}
+	return &settings{app: r.opts, headless: *r.headless,
+		gui: gui.Options{OnTop: *r.onTop, Socket: r.opts.Socket, Swatch: *r.swatch, LayerColors: colors,
+			Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, SplitGap: *r.splitGap,
+			Font: labelFont}}, nil
+}
+
+// loadWithSaved is loadSettings with the changes saved at savedPath. If they no
+// longer work, e.g. because a theme file is gone, it warns and ignores them.
+func loadWithSaved(args []string, cfg *config.File, savedPath string) (*settings, error) {
+	none := &config.File{}
+	saved, savedErr := config.Load(savedPath, false)
+	if savedErr == nil {
+		s, err := loadSettings(args, cfg, saved)
+		if err == nil || len(saved.Settings) == 0 {
+			return s, err
+		}
+		savedErr = err
+	}
+	s, err := loadSettings(args, cfg, none)
+	if err == nil {
+		fmt.Fprintf(os.Stderr, "zsaview: warning: ignoring the saved changes in %s: %v\n", savedPath, savedErr)
+	}
+	return s, err
+}
+
+func run(args []string) error {
+	cfgPath, explicit := config.PathFromArgs(args)
+	cfg, err := config.Load(cfgPath, explicit)
+	if err != nil {
+		return err
+	}
+	fs, _ := newRunFlags()
+	for _, w := range cfg.Unknown(fs) {
+		fmt.Fprintln(os.Stderr, "zsaview: warning:", w)
+	}
+	savedPath := config.SavedPath(cfgPath)
+	s, err := loadWithSaved(args, cfg, savedPath)
 	if err != nil {
 		return err
 	}
 
-	var labelFont gui.Font
-	if !*headless {
-		if labelFont, err = gui.LoadFont(*r.font); err != nil {
-			return err
-		}
-	}
-
-	a, err := app.Start(opts)
+	a, err := app.Start(s.app)
 	if err != nil {
 		return err
 	}
 	defer a.Close()
-	if *headless {
-		fmt.Fprintf(os.Stderr, "zsaview: serving %s (Ctrl-C to quit)\n", opts.Socket)
+	if s.headless {
+		fmt.Fprintf(os.Stderr, "zsaview: serving %s (Ctrl-C to quit)\n", s.app.Socket)
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 		quit := make(chan struct{})
@@ -279,10 +321,30 @@ func run(args []string) error {
 		}
 		return nil
 	}
-	gui.Run(a.Store, gui.Options{OnTop: *onTop, Socket: opts.Socket, Swatch: *swatch,
-		LayerColors: colors, Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, Control: a.SetUI,
-		SplitGap: *r.splitGap, Font: labelFont})
+	s.gui.Control = a.SetUI
+	if savedPath != "" {
+		s.gui.Save = func(changes map[string]any) error { return config.Save(savedPath, changes) }
+	}
+	s.gui.Reset = func() (gui.Options, error) { return resetSaved(args, cfgPath, explicit, savedPath) }
+	gui.Run(a.Store, s.gui)
 	return nil
+}
+
+// resetSaved deletes the saved changes and returns the options without them,
+// from the config file as it is now.
+func resetSaved(args []string, cfgPath string, explicit bool, savedPath string) (gui.Options, error) {
+	cfg, err := config.Load(cfgPath, explicit)
+	if err != nil {
+		return gui.Options{}, err
+	}
+	s, err := loadSettings(args, cfg, &config.File{})
+	if err != nil {
+		return gui.Options{}, err
+	}
+	if err := os.Remove(savedPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return gui.Options{}, err
+	}
+	return s.gui, nil
 }
 
 func client(cmd string, args []string) error {
@@ -322,7 +384,7 @@ func client(cmd string, args []string) error {
 			return true
 		})
 	case "status", "device", "layer", "layers", "pressed", "layout", "reload":
-	case "show", "hide", "toggle", "quit":
+	case "show", "hide", "toggle", "reset", "quit":
 		req = ipc.Request{Cmd: "ui", Kind: cmd}
 	case "set-theme":
 		if len(args) < 1 {
@@ -423,7 +485,15 @@ func showConfig(args []string) error {
 	if warnings == nil {
 		warnings = []string{}
 	}
+	savedPath := config.SavedPath(path)
+	saved, err := config.Load(savedPath, false)
+	if err != nil {
+		warnings = append(warnings, err.Error())
+		saved = &config.File{}
+	}
 	return printJSON(map[string]any{
+		"saved_path":   savedPath,
+		"saved":        saved.Settings,
 		"path":         path,
 		"default_path": config.DefaultPath(),
 		"loaded":       cfg.Path != "",

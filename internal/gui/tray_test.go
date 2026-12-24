@@ -5,11 +5,13 @@ import (
 	"errors"
 	"image/color"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/test"
 
 	"zsaview/internal/keyboard"
 	"zsaview/internal/state"
@@ -103,5 +105,26 @@ func TestTrayShowsProblems(t *testing.T) {
 	}
 	if n := len([]rune(got[0])); n > 100 {
 		t.Errorf("label is %d characters long, too wide for a menu", n)
+	}
+}
+
+func TestPrivateModeIsVisible(t *testing.T) {
+	test.NewApp()
+	st, _ := Preset("dark")
+	store := state.New(keyboard.Voyager)
+	v := newView(store, Options{Style: st, SplitGap: keyboard.DefaultSplitGap})
+	tr := &tray{app: &fakeTrayApp{}, v: v,
+		visible: func() bool { return true }, theme: func() string { return "dark" }}
+	for _, on := range []bool{true, false} {
+		store.SetPrivate(on)
+		v.refresh()
+		tr.update()
+		if got := strings.Contains(v.layer.Text, "private"); got != on {
+			t.Errorf("private %v: header = %q", on, v.layer.Text)
+		}
+		i := slices.IndexFunc(tr.root.Items, func(it *fyne.MenuItem) bool { return it.Label == "Private mode" })
+		if i < 0 || tr.root.Items[i].Checked != on {
+			t.Errorf("private %v: menu item missing or wrong", on)
+		}
 	}
 }

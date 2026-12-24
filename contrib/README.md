@@ -30,6 +30,6 @@ Notes:
 
 macOS doesn't draw the overlay over full-screen apps while the app has a Dock icon. To get that back, and drop the Dock and Cmd-Tab entry, set `"dock": false` in `~/.config/zsaview/config.json`.
 
-- The menu bar icon shows the current layer number on the layer colour. Its menu switches theme, sets the split gap, toggles the overlay and changes position, scale, backdrop, auto-hide, follow, name and colour, and quits. Disable it with `--tray=false`.
+- The menu bar icon shows the current layer number on the layer colour. Its menu switches theme, sets the split gap, toggles the overlay and private mode, and changes position, scale, backdrop, auto-hide, follow, name and colour, and quits. Disable it with `--tray=false`.
 - If the icon is missing on a notched or crowded menu bar, check the overflow chevron or your menu bar manager.
 - Signing is ad-hoc by default. Set `SIGN_IDENTITY` to sign with a certificate instead: `SIGN_IDENTITY="My Cert" make app`.

@@ -79,11 +79,12 @@ type Snapshot struct {
 	Layers  []LayerInfo `json:"layers"`
 	Pressed []KeyView   `json:"pressed"`
 	Stats   Stats       `json:"stats"`
+	Private bool        `json:"private"` // key presses are being ignored
 }
 
 // Event is published to subscribers on every change.
 type Event struct {
-	Type  string    `json:"type"` // device, layout, layer, keydown, keyup
+	Type  string    `json:"type"` // device, layout, layer, keydown, keyup, private
 	Time  time.Time `json:"time"`
 	Layer *int      `json:"layer,omitempty"`
 	Title string    `json:"title,omitempty"`
@@ -102,6 +103,7 @@ type Store struct {
 	layer   int
 	pressed map[[2]int]bool
 	presses map[[2]int]int // [layer, key index]
+	private bool
 	stats   Stats
 	subs    map[int]chan Event
 	nextSub int
@@ -195,11 +197,34 @@ func (s *Store) SetLayer(n int) {
 	s.publish(Event{Type: "layer", Layer: &n, Title: s.layerTitle(n)})
 }
 
+// SetPrivate turns private mode on or off. While it is on, key presses leave no
+// trace: no events, held keys, counts or timestamps. Layers are still tracked.
+func (s *Store) SetPrivate(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.private == on {
+		return
+	}
+	s.private = on
+	clear(s.pressed)
+	info := "off"
+	if on {
+		info = "on"
+	}
+	s.publish(Event{Type: "private", Info: info})
+}
+
 // Key records a key transition reported at matrix row/col.
 func (s *Store) Key(row, col int, down bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.private {
+		return
+	}
 	pos := [2]int{row, col}
+	if !down && !s.pressed[pos] {
+		return // pressed in private mode or before connecting
+	}
 	typ := "keyup"
 	if down {
 		typ = "keydown"
@@ -364,5 +389,6 @@ func (s *Store) Snapshot() Snapshot {
 		Layers:  s.layers(),
 		Pressed: s.pressedViews(),
 		Stats:   s.stats,
+		Private: s.private,
 	}
 }

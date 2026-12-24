@@ -68,12 +68,14 @@ Query a running instance (JSON on stdout):
   zsaview keys [LAYER]           resolved keys of LAYER (default: active layer)
   zsaview pressed                keys currently held down
   zsaview layout                 raw Oryx layout + source info
-  zsaview watch                  stream events as JSON lines (layer, keydown, keyup, device, layout)
+  zsaview watch                  stream events as JSON lines (layer, keydown, keyup, device,
+                                 layout, private)
 
 Control:
   zsaview set-layer N            switch the keyboard to layer N (Oryx SET_LAYER)
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
+  zsaview private on|off|toggle  ignore key presses: not shown, counted or sent to other programs
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
   zsaview set-font NAME|FILE     switch the running instance's font ("default" resets it)
   zsaview set-gap N              change the space between the halves (0-8)
@@ -386,6 +388,11 @@ func client(cmd string, args []string) error {
 	case "status", "device", "layer", "layers", "pressed", "layout", "reload":
 	case "show", "hide", "toggle", "reset", "quit":
 		req = ipc.Request{Cmd: "ui", Kind: cmd}
+	case "private":
+		if len(args) < 1 {
+			return fmt.Errorf("private: want on, off or toggle")
+		}
+		req.Kind = args[0]
 	case "set-theme":
 		if len(args) < 1 {
 			return fmt.Errorf("set-theme: missing preset name or theme file")

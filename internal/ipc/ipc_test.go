@@ -122,3 +122,22 @@ func TestListenOnlyReplacesSockets(t *testing.T) {
 	}
 	srv.Close()
 }
+
+func TestPrivateCommand(t *testing.T) {
+	store := state.New(keyboard.Voyager)
+	srv := &Server{Store: store, Ctl: device.NewSim(store, "abc/def")}
+	for _, step := range []struct {
+		kind string
+		want bool
+	}{{"on", true}, {"on", true}, {"toggle", false}, {"toggle", true}, {"off", false}} {
+		if _, err := srv.dispatch(Request{Cmd: "private", Kind: step.kind}); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.Snapshot().Private; got != step.want {
+			t.Fatalf("after %q: private = %v", step.kind, got)
+		}
+	}
+	if _, err := srv.dispatch(Request{Cmd: "private", Kind: "onn"}); err == nil {
+		t.Error("a typo must not look like success")
+	}
+}

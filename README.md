@@ -101,15 +101,31 @@ The colour square before the layer name shows the layer's colour. Configure it w
 ### Menu bar icon
 
 In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
-Its menu shows or hides zsaview, switches the theme, sets the split gap, resets saved changes and quits. In
-overlay mode it also changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it
-with `--tray=false`.
+Its menu shows or hides zsaview, turns private mode on, switches the theme, sets the split gap, resets saved
+changes and quits. In overlay mode it also changes position, scale, backdrop, auto-hide, follow, layer name
+and colour. Disable it with `--tray=false`.
 
 The icon turns grey with a dash while no keyboard is connected. Keyboard and layout errors appear at the top of
 the menu, marked ⚠.
 
 On macOS, `make app` builds `build/zsaview.app`, which starts the overlay and has a Dock icon
 (see [contrib/README.md](contrib/README.md)).
+
+### Private mode
+
+Turn on private mode before you type a password or share your screen:
+
+```sh
+zsaview private on       # also: off, toggle; or "Private mode" in the menu bar menu
+```
+
+While it is on, key presses are not highlighted, counted or sent to `zsaview watch`, and the header shows
+"(private)".
+The active layer is still shown. With `--overlay-fade`, typing doesn't bring the overlay back.
+It works with `--headless` too, and is always off when zsaview starts.
+
+It hides what zsaview shows and shares, and is not a protection against malware: other programs can turn it off,
+or read the keyboard directly.
 
 ### Narrower window
 
@@ -242,6 +258,7 @@ zsaview watch | jq -c 'select(.type=="layer")'   # stream events
 zsaview set-layer 2                # move the keyboard to layer 2
 zsaview reload                     # re-fetch the layout from Oryx; fails if the download does
 zsaview show | hide | toggle       # window/overlay visibility
+zsaview private on | off | toggle  # ignore key presses (passwords, screen sharing)
 zsaview set-overlay pos=top-right scale=0.7 fade=3s
 zsaview set-gap 1                  # space between the halves (0-8)
 zsaview set-font "Menlo"           # label font (family, file or "default")

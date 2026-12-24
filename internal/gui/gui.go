@@ -312,7 +312,7 @@ func Run(store *state.Store, opts Options) {
 		for e := range events {
 			fyne.Do(func() {
 				v.onEvent(e)
-				if fade != nil && (e.Type == "keydown" || e.Type == "layer") {
+				if fade != nil && (e.Type == "keydown" || e.Type == "layer" || e.Type == "private") {
 					fade.activity()
 				}
 				if tr != nil && e.Type != "keydown" && e.Type != "keyup" {
@@ -503,6 +503,9 @@ func (v *view) refresh() {
 	v.layer.Text = fmt.Sprintf("%d · %s", shown.Index, name)
 	if v.preview >= 0 && v.preview != snap.Layer.Index {
 		v.layer.Text += "  (preview)"
+	}
+	if snap.Private {
+		v.layer.Text += "  (private)"
 	}
 	v.layer.Refresh()
 	swatchMode := v.opts.Swatch

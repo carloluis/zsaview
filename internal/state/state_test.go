@@ -94,3 +94,47 @@ func TestKeysHugeLayerReturns(t *testing.T) {
 		t.Fatal("Keys is still scanning layers")
 	}
 }
+
+func TestPrivateModeHidesKeyPresses(t *testing.T) {
+	s := New(keyboard.Voyager)
+	s.SetLayout(testLayout(), "test")
+	s.Key(0, 1, true) // held while private mode starts
+	before := s.Snapshot().Stats
+	ch, cancel := s.Subscribe()
+	defer cancel()
+
+	s.SetPrivate(true)
+	s.SetPrivate(true) // no change, no event
+	if e := <-ch; e.Type != "private" || e.Info != "on" {
+		t.Fatalf("event = %+v, want private on", e)
+	}
+	s.Key(0, 2, true)
+	s.Key(0, 2, false)
+	s.Key(0, 3, true)
+	if len(ch) != 0 {
+		t.Errorf("key event published: %+v", <-ch)
+	}
+	snap := s.Snapshot()
+	if !snap.Private || len(snap.Pressed) != 0 || snap.Stats != before {
+		t.Errorf("key presses leak through the status: %+v", snap)
+	}
+	// Counts per key would reveal what was typed.
+	if _, keys := s.Keys(0); keys[1].Pressed || keys[1].Presses != 0 {
+		t.Errorf("key press leaks through the key list: %+v", keys[1])
+	}
+	s.SetLayer(1)
+	if e := <-ch; e.Type != "layer" {
+		t.Errorf("event = %+v, layers should still be reported", e)
+	}
+
+	s.SetPrivate(false)
+	<-ch
+	if p := s.Pressed(); len(p) != 0 {
+		t.Errorf("leaving private mode reveals held keys: %+v", p)
+	}
+	s.Key(0, 3, false) // pressed in private mode, so its release is private too
+	s.Key(0, 2, true)
+	if e := <-ch; e.Type != "keydown" {
+		t.Errorf("event = %+v, want keydown after private mode", e)
+	}
+}

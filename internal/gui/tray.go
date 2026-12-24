@@ -131,7 +131,11 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 	}
 	items = append(items,
 		fyne.NewMenuItemSeparator(),
-		t.item(label, t.visible(), func() error { return t.handle("toggle", "") }))
+		t.item(label, t.visible(), func() error { return t.handle("toggle", "") }),
+		t.item("Private mode", snap.Private, func() error {
+			t.v.store.SetPrivate(!snap.Private)
+			return nil
+		}))
 
 	var themes []*fyne.MenuItem
 	for _, n := range ThemeNames() {

@@ -1,18 +1,28 @@
 #!/bin/sh
 # Builds zsaview.app: runs the overlay, with menu bar and Dock icons.
+# Usage: bundle-macos.sh [DEST.app], relative to the repo root; replaces DEST.
 # SIGN_IDENTITY: codesign identity; defaults to ad-hoc ("-").
 set -eu
 
 cd "$(dirname "$0")/.."
-app="${1:-build/zsaview.app}"
+dest="${1:-build/zsaview.app}"
+dest="${dest%/}"
+case "$dest" in
+*?.app) ;;
+*)
+	echo "bundle-macos.sh: destination must end in .app, got '$dest'" >&2
+	exit 2
+	;;
+esac
 identity="${SIGN_IDENTITY:--}"
 
-rm -rf "$app"
+# Built aside, so a failed build leaves the existing app alone.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+app="$tmp/zsaview.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 go build -ldflags='-X main.appArgs=--overlay -extldflags=-Wl,-no_warn_duplicate_libraries' -o "$app/Contents/MacOS/zsaview" .
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/AppIcon.iconset"
 render() { # pixels, iconset name
 	sips -s format png -z "$1" "$1" assets/AppIcon.svg --out "$tmp/AppIcon.iconset/icon_$2.png" >/dev/null
@@ -47,4 +57,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign "$identity" "$app"
-echo "built $app"
+mkdir -p "$(dirname "$dest")"
+rm -rf "$dest"
+mv "$app" "$dest"
+echo "built $dest"

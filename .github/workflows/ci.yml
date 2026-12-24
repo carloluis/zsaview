@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays: new advisories appear without a push
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+      - run: brew install hidapi pkgconf
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "Run 'make fmt' on:"
+            echo "$files"
+            exit 1
+          fi
+      - name: Vet and test with the race detector
+        run: make check
+        env:
+          GOFLAGS: -race
+      - name: Build zsaview.app
+        run: make app
+
+  # Separate, so that a new advisory doesn't look like a broken build.
+  vulnerabilities:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+      - run: brew install hidapi pkgconf # cgo packages must compile to be scanned
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...

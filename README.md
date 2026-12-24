@@ -1,5 +1,7 @@
 # zsaview
 
+[![CI](https://github.com/carloluis/zsaview/actions/workflows/ci.yml/badge.svg)](https://github.com/carloluis/zsaview/actions/workflows/ci.yml)
+
 A small cross-platform (Fyne) Keymapp-style viewer for a **ZSA Voyager** connected over USB.
 It shows your Oryx layout, follows the active layer and highlights keys as you press them.
 All internal state can be queried from the shell.

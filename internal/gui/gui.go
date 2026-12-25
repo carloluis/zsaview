@@ -57,7 +57,7 @@ type Options struct {
 	Heatmap     HeatmapOptions
 	Tray        bool // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
-	// CLI: show, hide, toggle, quit, theme (arg: preset name or file), font
+	// CLI: show, hide, toggle, quit, mode (arg: see parseMode), theme (arg: preset name or file), font
 	// (arg: family name or file), gap (arg: split gap in key units), heatmap
 	// (arg: see HeatmapOptions.Update), reset.
 	Control func(handler func(action, arg string) error)
@@ -120,38 +120,57 @@ func Run(store *state.Store, opts Options) {
 	}
 	a := app.NewWithID("io.zsaview")
 	curFont := opts.Font
-	setAppTheme := func(s Style) {
-		a.Settings().SetTheme(appTheme{Theme: theme.DefaultTheme(), light: s.isLight(),
-			transparentBg: opts.Overlay.Enabled, font: curFont})
-	}
-	setAppTheme(opts.Style)
-	v := newView(store, opts)
 
+	// The current mode's view, window and fader (nil in window mode).
+	var v *view
 	var w fyne.Window
-	if drv, ok := a.Driver().(desktop.Driver); ok && opts.Overlay.Enabled {
-		w = drv.CreateSplashWindow() // borderless from the start
-		w.SetTitle("zsaview overlay")
-	} else {
-		w = a.NewWindow("zsaview")
+	var fade *fader
+	// Each mode has its own window, created on first use and then only hidden,
+	// so the normal window keeps its size and position.
+	windows := map[bool]fyne.Window{} // by Overlay.Enabled
+	var hud *fader
+	var lastUnit float32  // key unit and board width of the normal window
+	var lastWidth float64 // when it was hidden
+
+	setAppTheme := func(s Style, overlay bool) {
+		a.Settings().SetTheme(appTheme{Theme: theme.DefaultTheme(), light: s.isLight(),
+			transparentBg: overlay, font: curFont})
 	}
-	w.SetContent(v.root)
-	if opts.Overlay.Enabled {
-		w.Resize(overlaySize(v.geo, opts.Overlay))
-	} else {
-		w.Resize(fyne.NewSize(960*float32(v.geo.Width/store.Geometry().Width), 420))
-	}
-	if opts.OnTop || opts.Overlay.Enabled {
-		if dw, ok := w.(desktop.Window); ok {
-			dw.RequestAlwaysOnTop()
+	// useMode makes the window of o's mode the current one, without showing it.
+	useMode := func(o Options) (created bool) {
+		overlay := o.Overlay.Enabled
+		setAppTheme(o.Style, overlay)
+		v = newView(store, o)
+		v.refresh()
+		w = windows[overlay]
+		if created = w == nil; created {
+			w = newWindow(a, o)
+			windows[overlay] = w
 		}
+		w.SetContent(v.root)
+		fade = nil
+		switch {
+		case overlay:
+			if created {
+				hud = &fader{native: newNativeOverlay(w)}
+			}
+			fade = hud
+			fade.opts, fade.visible = o.Overlay, true
+			w.Resize(overlaySize(v.geo, o.Overlay))
+		case created:
+			w.Resize(fyne.NewSize(960*float32(v.geo.Width/store.Geometry().Width), 420))
+		case v.geo.Width != lastWidth: // the gap changed in overlay mode
+			size := w.Canvas().Size()
+			w.Resize(fyne.NewSize(size.Width+lastUnit*float32(v.geo.Width-lastWidth), size.Height))
+		}
+		return created
+	}
+	useMode(opts)
+	if fade != nil {
+		a.Lifecycle().SetOnStarted(func() { setupOverlay(hud, 20) })
 	}
 
 	visible := true
-	var fade *fader
-	if opts.Overlay.Enabled {
-		fade = &fader{native: newNativeOverlay(w), opts: opts.Overlay, visible: true}
-		a.Lifecycle().SetOnStarted(func() { setupOverlay(fade, 20) })
-	}
 	setVisible := func(on bool) {
 		visible = on
 		if fade != nil {
@@ -160,6 +179,31 @@ func Run(store *state.Store, opts Options) {
 			w.Show()
 		} else {
 			w.Hide()
+		}
+	}
+	setMode := func(overlay bool) {
+		if overlay == v.opts.Overlay.Enabled {
+			return
+		}
+		if fade != nil {
+			fade.setVisible(false)
+			fade.native.leave()
+		} else {
+			lastUnit, lastWidth = v.keyUnit(), v.geo.Width
+			w.Hide()
+		}
+		o := v.opts
+		o.Style = *v.st
+		o.Overlay.Enabled = overlay
+		created := useMode(o)
+		visible = true
+		if !overlay || created {
+			w.Show()
+		}
+		if overlay {
+			setupOverlay(fade, 20)
+			// Reposition once the new size is applied.
+			fyne.Do(func() { _ = hud.setOptions(hud.opts) })
 		}
 	}
 	var tr *tray
@@ -191,7 +235,7 @@ func Run(store *state.Store, opts Options) {
 	}
 	setLook := func(s Style, name string, f Font) {
 		curTheme, curFont = name, f
-		setAppTheme(s)
+		setAppTheme(s, v.opts.Overlay.Enabled)
 		v.setStyle(s) // also re-measures the labels
 	}
 	save := func(changes map[string]any) {
@@ -204,7 +248,7 @@ func Run(store *state.Store, opts Options) {
 	}
 	applyOverlay := func(update OverlayUpdate) error {
 		if fade == nil {
-			return errors.New("overlay updates require --overlay mode")
+			return errors.New("not in overlay mode (switch with 'zsaview mode overlay')")
 		}
 		next, err := update.Apply(v.opts.Overlay)
 		if err != nil {
@@ -224,12 +268,12 @@ func Run(store *state.Store, opts Options) {
 		if err != nil {
 			return err
 		}
-		if fade != nil {
-			// These two are fixed at startup.
-			o.Overlay.Enabled, o.Overlay.Dock = true, v.opts.Overlay.Dock
-			if err := setOverlay(o.Overlay); err != nil {
-				return err
-			}
+		o.Overlay.Dock = v.opts.Overlay.Dock // fixed at startup
+		setMode(o.Overlay.Enabled)
+		if fade == nil {
+			v.opts.Overlay = o.Overlay // for the next switch
+		} else if err := setOverlay(o.Overlay); err != nil {
+			return err
 		}
 		v.opts.Heatmap = o.Heatmap
 		setLook(o.Style, o.ThemeName, o.Font)
@@ -245,6 +289,12 @@ func Run(store *state.Store, opts Options) {
 			setVisible(false)
 		case "toggle":
 			setVisible(!visible)
+		case "mode":
+			var overlay bool
+			if overlay, err = parseMode(arg, v.opts.Overlay.Enabled); err == nil {
+				setMode(overlay)
+				save(map[string]any{"overlay": overlay})
+			}
 		case "theme":
 			var s Style
 			if s, err = LoadStyle(arg); err == nil {
@@ -285,9 +335,10 @@ func Run(store *state.Store, opts Options) {
 			// Let the CLI reply go out before the app exits.
 			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 		default:
-			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, font, overlay, gap, heatmap, reset, quit)", action)
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, mode, theme, font, overlay, gap, heatmap, reset, quit)", action)
 		}
 		if tr != nil {
+			tr.v = v
 			tr.update()
 		}
 		return err
@@ -303,7 +354,7 @@ func Run(store *state.Store, opts Options) {
 	events, unsub := store.Subscribe()
 	defer unsub()
 	if da, ok := a.(desktop.App); ok && opts.Tray {
-		tr = &tray{app: da, v: v, handle: handle, applyOverlay: applyOverlay, overlay: fade != nil,
+		tr = &tray{app: da, v: v, handle: handle, applyOverlay: applyOverlay,
 			visible: func() bool { return visible }, theme: func() string { return curTheme }}
 		// Must precede ShowAndRun: Fyne only starts a tray registered before
 		// its run loop, so doing this in OnStarted creates no icon.
@@ -334,6 +385,37 @@ func Run(store *state.Store, opts Options) {
 	}()
 	v.refresh()
 	w.ShowAndRun()
+}
+
+// newWindow creates the window for opts' mode.
+func newWindow(a fyne.App, opts Options) fyne.Window {
+	var w fyne.Window
+	if drv, ok := a.Driver().(desktop.Driver); ok && opts.Overlay.Enabled {
+		w = drv.CreateSplashWindow() // borderless from the start
+		w.SetTitle("zsaview overlay")
+	} else {
+		w = a.NewWindow("zsaview")
+		w.SetMaster() // closing it quits, even with a hidden overlay window
+	}
+	if opts.OnTop || opts.Overlay.Enabled {
+		if dw, ok := w.(desktop.Window); ok {
+			dw.RequestAlwaysOnTop()
+		}
+	}
+	return w
+}
+
+// parseMode parses the argument of the mode action: window, overlay or toggle.
+func parseMode(arg string, overlay bool) (bool, error) {
+	switch arg {
+	case "window":
+		return false, nil
+	case "overlay":
+		return true, nil
+	case "toggle":
+		return !overlay, nil
+	}
+	return overlay, fmt.Errorf("unknown mode %q (want window, overlay or toggle)", arg)
 }
 
 // setupOverlay applies native HUD properties once the native window exists.

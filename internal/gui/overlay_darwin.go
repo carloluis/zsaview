@@ -94,6 +94,10 @@ static void zsvSetVisible(uintptr_t ptr, int visible) {
 	NSWindow *w = (__bridge NSWindow *)(void *)ptr;
 	if (visible) [w orderFrontRegardless]; else [w orderOut:nil];
 }
+
+static void zsvLeave(void) {
+	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+}
 */
 import "C"
 
@@ -161,6 +165,8 @@ func (m *macOverlay) setAlpha(alpha float64, d time.Duration) {
 		C.zsvSetAlpha(C.uintptr_t(h), C.double(alpha), C.double(d.Seconds()))
 	}
 }
+
+func (m *macOverlay) leave() { C.zsvLeave() }
 
 func (m *macOverlay) setVisible(v bool) {
 	if h := m.nsWindow(); h != 0 {

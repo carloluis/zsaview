@@ -38,6 +38,7 @@ type fakeNative struct {
 }
 
 func (f *fakeNative) setup(OverlayOptions) (bool, error)  { return true, nil }
+func (f *fakeNative) leave()                              {}
 func (f *fakeNative) setOptions(OverlayOptions) error     { return nil }
 func (f *fakeNative) setAlpha(a float64, _ time.Duration) { f.alphas = append(f.alphas, a) }
 func (f *fakeNative) setVisible(v bool)                   { f.visible = v }

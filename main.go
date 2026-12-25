@@ -41,7 +41,8 @@ Run the app:
       --split-gap N               space between the halves in key widths 0-8 (default 4);
                                   smaller values make the window narrower
       --overlay                   HUD mode: borderless, translucent, click-through, above all
-                                  apps and Spaces, no Dock icon (macOS); control it via the CLI
+                                  apps and Spaces, no Dock icon (macOS); control it via the CLI.
+                                  Default: the mode last switched to; --overlay=false for the window
       --overlay-opacity F         window opacity 0.1-1 (default 0.92)
       --overlay-bg F              backdrop opacity behind the keys 0-1 (default 0.6)
       --overlay-scale F           size multiplier 0.3-3 (default 1)
@@ -84,6 +85,8 @@ Control:
   zsaview set-layer N            switch the keyboard to layer N (Oryx SET_LAYER)
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
+  zsaview mode window|overlay|toggle
+                                 switch between the normal window and the overlay
   zsaview private on|off|toggle  ignore key presses: not shown, counted or sent to other programs
   zsaview heatmap show|hide|toggle|style=STYLE|scale=SCALE [...]
                                  show how often the keys are pressed
@@ -106,7 +109,8 @@ Diagnostics:
 `
 
 // appArgs are default `run` arguments, set at link time by the macOS app bundle
-// (scripts/bundle-macos.sh). A launcher script can't add them: macOS shows no
+// (scripts/bundle-macos.sh). They override the config file, but not saved
+// changes, so the app can reopen in the mode it was last used in. A launcher script can't add them: macOS shows no
 // menu bar icon when the process isn't the bundle's own executable.
 var appArgs string
 
@@ -117,7 +121,7 @@ func main() {
 		fmt.Print(usage)
 		return
 	}
-	cmd, args := command(args, appArgs)
+	cmd, args := command(args)
 	var err error
 	switch cmd {
 	case "run":
@@ -150,17 +154,12 @@ func main() {
 	}
 }
 
-// command splits the subcommand off args. For `run`, the defaults go first so
-// that explicit flags override them.
-func command(args []string, defaults string) (string, []string) {
-	cmd := "run"
+// command splits the subcommand off args.
+func command(args []string) (string, []string) {
 	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
-		cmd, args = args[0], args[1:]
+		return args[0], args[1:]
 	}
-	if cmd == "run" {
-		args = append(strings.Fields(defaults), args...)
-	}
-	return cmd, args
+	return "run", args
 }
 
 // runFlags holds the values of the `run` flags.
@@ -221,7 +220,7 @@ type settings struct {
 }
 
 // loadSettings merges the settings. Precedence: command line > saved changes >
-// config file > defaults ($ZSAVIEW_SOCKET beats the file).
+// appArgs > config file > defaults ($ZSAVIEW_SOCKET beats the file).
 func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	fs, r := newRunFlags()
 	inlineTheme, hasInlineTheme := cfg.Object("theme")
@@ -235,6 +234,7 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	if _, err := cfg.Apply(fs, skip...); err != nil {
 		return nil, err
 	}
+	_ = fs.Parse(strings.Fields(appArgs))
 	if _, err := saved.Apply(fs); err != nil {
 		return nil, err
 	}
@@ -417,6 +417,11 @@ func client(cmd string, args []string) error {
 		if len(args) > 0 {
 			req = ipc.Request{Cmd: "ui", Kind: "heatmap", Arg: strings.Join(args, " ")}
 		}
+	case "mode":
+		if len(args) < 1 {
+			return fmt.Errorf("mode: want window, overlay or toggle")
+		}
+		req = ipc.Request{Cmd: "ui", Kind: "mode", Arg: args[0]}
 	case "private":
 		if len(args) < 1 {
 			return fmt.Errorf("private: want on, off or toggle")

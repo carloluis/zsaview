@@ -42,7 +42,8 @@ Objective-C cgo package. It needs Xcode 15 or later.
 ./zsaview                         # window; layout auto-detected from the keyboard
 ./zsaview --split-gap 0           # narrow window: no space between the halves
 ./zsaview --font "Menlo"          # another label font
-./zsaview --on-top                # overlay mode
+./zsaview --on-top                # window that stays above other windows
+./zsaview --overlay               # overlay mode
 ./zsaview --layout https://configure.zsa.io/voyager/layouts/Q5rEz/latest/0
 ./zsaview --headless              # no window, CLI only
 ./zsaview --sim --sim-firmware Q5rEz/latest   # no hardware needed
@@ -71,6 +72,14 @@ zsaview set-overlay pos=top-left scale=0.6            # update without restartin
 zsaview set-overlay fade=3s bg=0.3                    # combine any overlay properties
 zsaview quit
 ```
+
+Switch between the overlay and the normal window at any time, without restarting:
+
+```sh
+zsaview mode overlay                                  # also: window, toggle; or "Overlay mode" in the menu bar menu
+```
+
+zsaview reopens in the mode you last switched to. `--overlay` and `--overlay=false` override that for one run.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -101,14 +110,14 @@ The colour square before the layer name shows the layer's colour. Configure it w
 ### Menu bar icon
 
 In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
-Its menu shows or hides zsaview, turns private mode and the heatmap on, switches the theme, sets the split
-gap, resets saved changes and quits. In overlay mode it also changes position, scale, backdrop, auto-hide,
-follow, layer name and colour. Disable it with `--tray=false`.
+Its menu shows or hides zsaview, switches between window and overlay, turns private mode and the heatmap on,
+switches the theme, sets the split gap, resets saved changes and quits. In overlay mode it also changes
+position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
 
 The icon turns grey with a dash while no keyboard is connected. Keyboard and layout errors appear at the top of
 the menu, marked ⚠.
 
-On macOS, `make app` builds `build/zsaview.app`, which starts the overlay and has a Dock icon
+On macOS, `make app` builds `build/zsaview.app`, which starts in overlay mode the first time and has a Dock icon
 (see [contrib/README.md](contrib/README.md)).
 
 ### Private mode
@@ -276,6 +285,7 @@ and trailing commas are allowed.
 - **Precedence:** command-line flags override [saved changes](#saved-changes), which override the config file,
   which overrides the built-in defaults.
   For example, `zsaview --overlay=false` opens the normal window even with the config above.
+  `zsaview.app` starts as the overlay whatever the config file says, until you switch modes.
 - **`theme`:** a preset name, a path to a theme file, or an inline theme object as shown.
 - **Relative paths** in `theme`, `font`, `layout-file`, `heatmap` and `socket` are resolved against the config file's
   directory, and `~` is expanded.
@@ -289,7 +299,7 @@ and trailing commas are allowed.
 
 ### Saved changes
 
-Changes made while zsaview runs, from the menu bar or with `set-theme`, `set-font`, `set-gap`, `set-overlay`
+Changes made while zsaview runs, from the menu bar or with `mode`, `set-theme`, `set-font`, `set-gap`, `set-overlay`
 and `heatmap`, are kept for the next start. They go in `state.json` next to the config file (`NAME.state.json`
 for `--config NAME.json`); the config file itself is never modified.
 
@@ -309,6 +319,7 @@ zsaview watch | jq -c 'select(.type=="layer")'   # stream events
 zsaview set-layer 2                # move the keyboard to layer 2
 zsaview reload                     # re-fetch the layout from Oryx; fails if the download does
 zsaview show | hide | toggle       # window/overlay visibility
+zsaview mode window | overlay | toggle   # switch without restarting
 zsaview private on | off | toggle  # ignore key presses (passwords, screen sharing)
 zsaview set-overlay pos=top-right scale=0.7 fade=3s
 zsaview set-gap 1                  # space between the halves (0-8)

@@ -10,7 +10,7 @@ import (
 
 var errNotReady = errors.New("native window not ready")
 
-// OverlayOptions configures --overlay mode: a borderless, click-through,
+// OverlayOptions configures overlay mode: a borderless, click-through,
 // always-on-top HUD that shows the live layout above every app.
 type OverlayOptions struct {
 	Enabled bool
@@ -253,6 +253,8 @@ type nativeOverlay interface {
 	setOptions(o OverlayOptions) error
 	setAlpha(alpha float64, duration time.Duration)
 	setVisible(visible bool)
+	// leave undoes what setup changed for the whole app, for window mode.
+	leave()
 }
 
 // fader hides the overlay after inactivity and shows it again on activity.

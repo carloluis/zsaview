@@ -34,7 +34,6 @@ type tray struct {
 	v            *view
 	handle       func(action, arg string) error
 	applyOverlay func(OverlayUpdate) error
-	overlay      bool
 	visible      func() bool
 	theme        func() string
 
@@ -120,8 +119,9 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 	head := fyne.NewMenuItem(fmt.Sprintf("%d · %s", layer.Index, name), nil)
 	head.Disabled = true
 
+	overlay := t.v.opts.Overlay.Enabled
 	label := "Show window"
-	if t.overlay {
+	if overlay {
 		label = "Show overlay"
 	}
 	items := []*fyne.MenuItem{head}
@@ -136,6 +136,7 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 	items = append(items,
 		fyne.NewMenuItemSeparator(),
 		t.item(label, t.visible(), func() error { return t.handle("toggle", "") }),
+		t.item("Overlay mode", overlay, func() error { return t.handle("mode", "toggle") }),
 		t.item("Private mode", snap.Private, func() error {
 			t.v.store.SetPrivate(!snap.Private)
 			return nil
@@ -155,7 +156,7 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 	}
 	items = append(items, submenu("Split gap", gaps...))
 
-	if t.overlay {
+	if overlay {
 		o := t.v.opts.Overlay
 		var pos []*fyne.MenuItem
 		for _, n := range OverlayPositionNames {

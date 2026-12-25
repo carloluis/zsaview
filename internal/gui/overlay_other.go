@@ -23,6 +23,8 @@ func (o *otherOverlay) setOptions(OverlayOptions) error { return nil }
 
 func (o *otherOverlay) setAlpha(alpha float64, _ time.Duration) { o.setVisible(alpha > 0) }
 
+func (o *otherOverlay) leave() {}
+
 func (o *otherOverlay) setVisible(v bool) {
 	if v {
 		o.w.Show()

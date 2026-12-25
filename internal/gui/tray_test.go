@@ -134,3 +134,22 @@ func TestPrivateModeIsVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestTrayMenuFollowsMode(t *testing.T) {
+	st, _ := Preset("dark")
+	v := &view{store: state.New(keyboard.Voyager), st: &st}
+	tr := &tray{app: &fakeTrayApp{}, v: v,
+		visible: func() bool { return true }, theme: func() string { return "dark" }}
+	for _, overlay := range []bool{false, true, false} {
+		v.opts.Overlay.Enabled = overlay
+		tr.update()
+		for _, it := range tr.root.Items {
+			if it.Label == "Overlay mode" && it.Checked != overlay {
+				t.Errorf("overlay %v: mode item checked = %v", overlay, it.Checked)
+			}
+		}
+		if got := slices.ContainsFunc(tr.root.Items, func(it *fyne.MenuItem) bool { return it.Label == "Position" }); got != overlay {
+			t.Errorf("overlay %v: overlay settings in the menu = %v", overlay, got)
+		}
+	}
+}

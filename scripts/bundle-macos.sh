@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds zsaview.app: runs the overlay, with menu bar and Dock icons.
+# Builds zsaview.app: starts as the overlay until the mode is switched, with menu bar and Dock icons.
 # Usage: bundle-macos.sh [DEST.app], relative to the repo root; replaces DEST.
 # SIGN_IDENTITY: codesign identity; defaults to ad-hoc ("-").
 set -eu

@@ -10,19 +10,59 @@ import (
 	"zsaview/internal/gui"
 )
 
-func TestCommandAppliesAppArgsToRunOnly(t *testing.T) {
+func TestCommand(t *testing.T) {
 	for _, tc := range []struct {
 		in, want []string
 		cmd      string
 	}{
-		{nil, []string{"--overlay"}, "run"},
-		{[]string{"--overlay=false"}, []string{"--overlay", "--overlay=false"}, "run"},
-		{[]string{"run", "--sim"}, []string{"--overlay", "--sim"}, "run"},
-		{[]string{"status"}, []string{}, "status"},
+		{nil, nil, "run"},
+		{[]string{"--overlay=false"}, []string{"--overlay=false"}, "run"},
+		{[]string{"run", "--sim"}, []string{"--sim"}, "run"},
+		{[]string{"mode", "overlay"}, []string{"overlay"}, "mode"},
 	} {
-		cmd, args := command(tc.in, "--overlay")
+		cmd, args := command(tc.in)
 		if cmd != tc.cmd || !slices.Equal(args, tc.want) {
 			t.Errorf("%v: got %s %v, want %s %v", tc.in, cmd, args, tc.cmd, tc.want)
+		}
+	}
+}
+
+// The app reopens in the mode last switched to, unless the command line says otherwise.
+func TestModePrecedence(t *testing.T) {
+	t.Cleanup(func() { appArgs = "" })
+	const unset = ""
+	for _, tc := range []struct {
+		app, config, saved, arg string
+		want                    bool
+	}{
+		{unset, unset, unset, unset, false},
+		{unset, "true", unset, unset, true},
+		{unset, "true", "false", unset, false},
+		{unset, "false", "true", unset, true},
+		{unset, "true", "true", "--overlay=false", false},
+		{unset, "false", "false", "--overlay", true},
+		{"--overlay", "false", unset, unset, true},
+		{"--overlay", "true", "false", unset, false},
+		{"--overlay", unset, "false", "--overlay", true},
+		{"--overlay", unset, "true", "--overlay=false", false},
+	} {
+		appArgs = tc.app
+		body := "{}"
+		if tc.config != unset {
+			body = `{"overlay": ` + tc.config + `}`
+		}
+		cfgPath := writeConfig(t, body)
+		if tc.saved != unset {
+			if err := config.Save(config.SavedPath(cfgPath), map[string]any{"overlay": tc.saved == "true"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var args []string
+		if tc.arg != unset {
+			args = []string{tc.arg}
+		}
+		if got := load(t, cfgPath, args...).gui.Overlay.Enabled; got != tc.want {
+			t.Errorf("%+v: overlay = %v", tc, got)
 		}
 	}
 }

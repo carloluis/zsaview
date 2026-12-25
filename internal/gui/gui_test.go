@@ -42,3 +42,39 @@ func TestLayerButtonsFollowReloadedLayout(t *testing.T) {
 		t.Errorf("after removing the previewed layer: header = %q, want %q", v.layer.Text, want)
 	}
 }
+
+func TestHeatmapTintsKeysAndKeepsLabels(t *testing.T) {
+	test.NewApp()
+	for _, theme := range ThemeNames() {
+		st, _ := Preset(theme)
+		store := state.New(keyboard.Voyager)
+		v := newView(store, Options{Style: st, SplitGap: keyboard.DefaultSplitGap})
+		store.AddTotals(map[state.HeatKey]int{{Layout: "unknown", Key: 0}: 1000, {Layout: "unknown", Key: 1}: 30})
+		v.refresh()
+		if got := v.caps[0].bg.FillColor; got != st.Key.NRGBA {
+			t.Errorf("%s: key tinted while the heatmap is hidden: %v", theme, got)
+		}
+		label := v.caps[0].tap.Text
+
+		v.opts.Heatmap = true
+		v.refresh()
+		if got := v.caps[0].bg.FillColor; got != heatColor {
+			t.Errorf("%s: most used key = %v, want %v", theme, got, heatColor)
+		}
+		if got := v.caps[1].bg.FillColor; got == heatColor || got == st.Key.NRGBA {
+			t.Errorf("%s: less used key = %v, want something in between", theme, got)
+		}
+		if got := v.caps[2].bg.FillColor; got != st.Key.NRGBA {
+			t.Errorf("%s: unused key = %v, want the theme's color", theme, got)
+		}
+		if got := v.caps[0].tap.Text; got != label || got == "" {
+			t.Errorf("%s: label changed from %q to %q", theme, label, got)
+		}
+
+		store.Key(0, 1, true) // hold k00
+		v.refresh()
+		if got := v.caps[0].bg.FillColor; got != st.KeyPressed.NRGBA {
+			t.Errorf("%s: held key = %v, want the theme's highlight", theme, got)
+		}
+	}
+}

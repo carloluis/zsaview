@@ -91,7 +91,11 @@ var pathKeys = map[string]bool{"layout-file": true, "socket": true, "theme": tru
 // File extensions of the settings that take either a name or a path.
 var nameOrPathExts = map[string][]string{"theme": {".json"}, "font": {".ttf", ".otf", ".ttc"}}
 
-// String returns a setting as a flag value string.
+// Settings that take one path or a list of them.
+var pathListKeys = map[string]bool{"heatmap": true}
+
+// String returns a setting as a flag value string. Lists of paths are joined
+// like $PATH.
 func (f *File) String(key string) (string, bool, error) {
 	raw, ok := f.Settings[key]
 	if !ok {
@@ -102,6 +106,10 @@ func (f *File) String(key string) (string, bool, error) {
 	dec.UseNumber()
 	if err := dec.Decode(&v); err != nil {
 		return "", false, err
+	}
+	if pathListKeys[key] {
+		s, err := f.pathList(key, v)
+		return s, err == nil, err
 	}
 	var s string
 	switch t := v.(type) {
@@ -118,6 +126,23 @@ func (f *File) String(key string) (string, bool, error) {
 		s = f.resolvePath(key, s)
 	}
 	return s, true, nil
+}
+
+func (f *File) pathList(key string, v any) (string, error) {
+	list, ok := v.([]any)
+	if !ok {
+		list = []any{v}
+	}
+	var paths []string
+	for _, e := range list {
+		s, ok := e.(string)
+		if !ok || s == "" || strings.ContainsRune(s, filepath.ListSeparator) {
+			return "", fmt.Errorf("config %s: %q must be a path or a list of paths (without %q), got %v",
+				f.Path, key, filepath.ListSeparator, e)
+		}
+		paths = append(paths, f.resolvePath(key, s))
+	}
+	return strings.Join(paths, string(filepath.ListSeparator)), nil
 }
 
 func (f *File) resolvePath(key, s string) string {

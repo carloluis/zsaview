@@ -33,7 +33,7 @@ type Response struct {
 
 // Commands handled by the server; "watch" streams events instead of replying once.
 var Commands = []string{"status", "device", "layer", "layers", "keys", "layout", "pressed",
-	"watch", "set-layer", "reload", "private", "inject", "ui"}
+	"watch", "set-layer", "reload", "private", "heatmap", "inject", "ui"}
 
 func DefaultSocket() string {
 	if p := os.Getenv("ZSAVIEW_SOCKET"); p != "" {
@@ -181,6 +181,9 @@ func (s *Server) dispatch(req Request) (any, error) {
 			return nil, errors.New("reload not supported")
 		}
 		return nil, s.Reload()
+	case "heatmap":
+		id, all, keys := s.Store.Totals()
+		return map[string]any{"layout": id, "presses": all, "keys": keys}, nil
 	case "private":
 		on := req.Kind == "on"
 		switch req.Kind {

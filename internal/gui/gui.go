@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image/color"
 	"log"
+	"math"
 	"os"
 	"os/signal"
 	"slices"
@@ -54,10 +55,12 @@ type Options struct {
 	Font        Font
 	SplitGap    float64 // key units between the halves; keyboard.DefaultSplitGap is the physical layout
 	ThemeName   string  // preset name or file the Style came from; "" if inline
+	Heatmap     bool    // tint the keys by how often they are pressed
 	Tray        bool    // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
 	// CLI: show, hide, toggle, quit, theme (arg: preset name or file), font
-	// (arg: family name or file), gap (arg: split gap in key units), reset.
+	// (arg: family name or file), gap (arg: split gap in key units), heatmap
+	// (arg: show, hide or toggle), reset.
 	Control func(handler func(action, arg string) error)
 	// Save, if set, keeps live changes for the next start. Keys are `run`
 	// flag names.
@@ -229,6 +232,7 @@ func Run(store *state.Store, opts Options) {
 				return err
 			}
 		}
+		v.opts.Heatmap = o.Heatmap
 		setLook(o.Style, o.ThemeName, o.Font)
 		setGap(o.SplitGap)
 		return nil
@@ -268,13 +272,25 @@ func Run(store *state.Store, opts Options) {
 				setGap(gap)
 				save(map[string]any{"split-gap": gap})
 			}
+		case "heatmap":
+			on := arg == "show"
+			switch arg {
+			case "show", "hide":
+			case "toggle":
+				on = !v.opts.Heatmap
+			default:
+				return fmt.Errorf("heatmap: want show, hide or toggle, got %q", arg)
+			}
+			v.opts.Heatmap = on
+			v.refresh()
+			save(map[string]any{"heatmap-visible": on})
 		case "reset":
 			err = reset()
 		case "quit":
 			// Let the CLI reply go out before the app exits.
 			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 		default:
-			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, font, overlay, gap, reset, quit)", action)
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, theme, font, overlay, gap, heatmap, reset, quit)", action)
 		}
 		if tr != nil {
 			tr.update()
@@ -492,8 +508,19 @@ func (v *view) refresh() {
 		}
 	}
 	_, keys := v.store.Keys(shown.Index)
+	most := 0
+	if v.opts.Heatmap {
+		for _, k := range keys {
+			most = max(most, k.Total)
+		}
+	}
 	for i, k := range keys {
-		v.caps[i].set(k)
+		heat := 0.0
+		if most > 0 {
+			// The square root keeps a few keys such as Space from hiding the rest.
+			heat = math.Sqrt(float64(k.Total) / float64(most))
+		}
+		v.caps[i].set(k, heat)
 	}
 
 	name := shown.Title
@@ -636,7 +663,26 @@ func newKeyCap(st *Style) *keyCap {
 	return k
 }
 
-func (k *keyCap) set(v state.KeyView) {
+// heatColor is the fill of the most used key. Unlike the presets' colors of held
+// keys, it is red, so that the two can't be confused.
+var heatColor = rgb(0xd6453d)
+
+// mix blends from a (t = 0) to b (t = 1).
+func mix(a, b color.NRGBA, t float64) color.NRGBA {
+	ch := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + (float64(y)-float64(x))*t)) }
+	return color.NRGBA{R: ch(a.R, b.R), G: ch(a.G, b.G), B: ch(a.B, b.B), A: ch(a.A, b.A)}
+}
+
+// textOn is a readable text color for the background bg.
+func textOn(bg color.NRGBA) color.NRGBA {
+	if 0.299*float64(bg.R)+0.587*float64(bg.G)+0.114*float64(bg.B) > 150 {
+		return rgb(0x1b1d22)
+	}
+	return rgb(0xffffff)
+}
+
+// set updates the key. heat, from 0 to 1, tints it for the heatmap.
+func (k *keyCap) set(v state.KeyView, heat float64) {
 	st := k.st
 	bg, fg, hold, border := st.Key, st.Text, st.HoldText, st.KeyBorder
 	if v.LayerSwitch {
@@ -644,6 +690,11 @@ func (k *keyCap) set(v state.KeyView) {
 	}
 	if v.Transparent {
 		fg = st.TextDim
+	}
+	if heat > 0 {
+		bg = Color{mix(bg.NRGBA, heatColor, heat)}
+		fg = Color{textOn(bg.NRGBA)}
+		hold = fg
 	}
 	if v.Pressed {
 		bg, fg, hold, border = st.KeyPressed, st.TextPressed, st.TextPressed, st.KeyPressedBorder

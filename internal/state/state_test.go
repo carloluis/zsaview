@@ -138,3 +138,24 @@ func TestPrivateModeHidesKeyPresses(t *testing.T) {
 		t.Errorf("event = %+v, want keydown after private mode", e)
 	}
 }
+
+func TestTotalsAreKeptPerLayout(t *testing.T) {
+	s := New(keyboard.Voyager)
+	s.SetLayout(testLayout(), "test")
+	s.UpdateDevice(func(d *Device) { d.Connected, d.Firmware = true, "abc/rev1" })
+	s.AddTotals(map[HeatKey]int{{"abc", 0, 1}: 2, {"abc", 1, 1}: 6, {"other", 0, 1}: 100, {"abc", 0, 999}: 5})
+	s.Key(0, 1, true) // k00
+	s.UpdateDevice(func(d *Device) { d.Firmware = "abc/rev2" })
+	s.Key(0, 2, true) // k01
+
+	id, all, keys := s.Totals()
+	if id != "abc" || all != 10 || len(keys) != 3 {
+		t.Fatalf("layout %q, %d presses, keys %+v", id, all, keys)
+	}
+	if k := keys[0]; k.Layer != 1 || k.Index != 1 || k.Tap != "!" || k.Presses != 6 || k.Percent != 60 {
+		t.Errorf("most used key = %+v", k)
+	}
+	if k := keys[1]; k.Layer != 0 || k.Index != 1 || k.Presses != 3 {
+		t.Errorf("a new revision of the layout should keep its totals: %+v", k)
+	}
+}

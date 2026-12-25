@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -122,4 +124,32 @@ func TestNewerLoadWins(t *testing.T) {
 	if _, info := a.Store.Layout(); info.HashID != "b" {
 		t.Errorf("layout = %q, the older load replaced the newer one", info.HashID)
 	}
+}
+
+func TestSimulatedPressesAreNotRecorded(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "heatmap.json")
+	a, err := Start(Options{Sim: true, Firmware: "x y", Socket: filepath.Join(dir, "s"),
+		Heatmap: []string{file}, HeatmapRecord: true, LayoutFile: writeLayout(t, dir)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Ctl.Inject("tap", 3, 0); err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("heatmap file written with --sim: %v", err)
+	}
+	if a.Store.Snapshot().Heatmap.Recording {
+		t.Error("status says it is recording")
+	}
+}
+
+func writeLayout(t *testing.T, dir string) string {
+	path := filepath.Join(dir, "layout.json")
+	if err := os.WriteFile(path, []byte(`{"layers":[{"title":"Base","keys":[]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

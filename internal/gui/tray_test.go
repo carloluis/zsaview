@@ -98,6 +98,12 @@ func TestTrayShowsProblems(t *testing.T) {
 		t.Error("icon looks the same with and without a keyboard")
 	}
 
+	store.SetHeatmap(state.Heatmap{Error: "a: bad\nb: bad"})
+	if got := warnings(); len(got) != 1 || got[0] != "⚠ Heatmap: a: bad; b: bad" {
+		t.Errorf("heatmap error: warnings = %q", got)
+	}
+	store.SetHeatmap(state.Heatmap{})
+
 	store.SetLayoutError(errors.New(strings.Repeat("é", 500)))
 	got := warnings()
 	if len(got) != 1 || !strings.HasPrefix(got[0], "⚠ Layout: é") {

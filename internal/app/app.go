@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zsaview/internal/device"
+	"zsaview/internal/heatmap"
 	"zsaview/internal/ipc"
 	"zsaview/internal/keyboard"
 	"zsaview/internal/layout"
@@ -22,6 +23,9 @@ type Options struct {
 	Layout     string // Oryx hash, hash/revision or URL; overrides firmware detection
 	LayoutFile string
 	Socket     string
+
+	Heatmap       []string // files with key press totals; new presses go to the first
+	HeatmapRecord bool
 }
 
 type App struct {
@@ -32,6 +36,7 @@ type App struct {
 	srv    *ipc.Server
 	ctx    context.Context
 	cancel context.CancelFunc
+	saved  <-chan struct{} // closed when the heatmap is saved after cancel
 
 	fetch, download fetchFunc // layout.Load and layout.Download, except in tests
 	retryMin        time.Duration
@@ -90,6 +95,8 @@ func Start(opts Options) (*App, error) {
 	if opts.LayoutFile == "" && opts.Layout == "" {
 		go a.followFirmware(ctx)
 	}
+	// Simulated presses would spoil the totals.
+	a.saved = heatmap.Start(ctx, a.Store, opts.Heatmap, opts.HeatmapRecord && !opts.Sim)
 	return a, nil
 }
 
@@ -209,4 +216,11 @@ func (a *App) SetUI(fn func(action, arg string) error) { a.srv.SetUI(fn) }
 func (a *App) Close() {
 	a.cancel()
 	a.srv.Close()
+	if a.saved != nil {
+		select {
+		case <-a.saved:
+		case <-time.After(5 * time.Second): // e.g. an unreachable network folder
+			log.Print("heatmap: gave up saving")
+		}
+	}
 }

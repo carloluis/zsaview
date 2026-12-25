@@ -101,9 +101,9 @@ The colour square before the layer name shows the layer's colour. Configure it w
 ### Menu bar icon
 
 In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
-Its menu shows or hides zsaview, turns private mode on, switches the theme, sets the split gap, resets saved
-changes and quits. In overlay mode it also changes position, scale, backdrop, auto-hide, follow, layer name
-and colour. Disable it with `--tray=false`.
+Its menu shows or hides zsaview, turns private mode and the heatmap on, switches the theme, sets the split
+gap, resets saved changes and quits. In overlay mode it also changes position, scale, backdrop, auto-hide,
+follow, layer name and colour. Disable it with `--tray=false`.
 
 The icon turns grey with a dash while no keyboard is connected. Keyboard and layout errors appear at the top of
 the menu, marked ⚠.
@@ -126,6 +126,40 @@ It works with `--headless` too, and is always off when zsaview starts.
 
 It hides what zsaview shows and shares, and is not a protection against malware: other programs can turn it off,
 or read the keyboard directly.
+
+### Heatmap
+
+zsaview can record how often you press each key and tint the keys accordingly, from the normal key colour to red
+for the most used key on the layer. Labels stay as they are. Recording and showing are separate, and both are off
+by default:
+
+```jsonc
+{
+  "heatmap-enable": true,     // record key presses
+  "heatmap-visible": false,   // tint the keys
+  "heatmap": [                // optional: where the totals are
+    "~/Documents/zsaview/this-mac.json",
+    "~/Documents/zsaview/old-mac.json"
+  ]
+}
+```
+
+New presses are added to the **first** file, which is created if needed. The others are only read, and all of them
+are added up. When you change machines, list the old machine's file after the new one's. Two machines should not
+have the same first file if the folder is synced. Without `heatmap`, the file is
+`~/Library/Application Support/zsaview/heatmap.json`. On the command line, separate files with `:`.
+
+```sh
+zsaview heatmap show          # also: hide, toggle; or "Show heatmap" in the menu bar menu
+zsaview heatmap               # totals, most used first
+zsaview heatmap | jq -r '.keys[:10][] | "\(.presses)  \(.percent)%  layer \(.layer)  \(.tap)"'
+```
+
+- Files hold only totals per layout, month, layer and key, never the order or time of key presses.
+- Key presses in [private mode](#private-mode) and with `--sim` are not recorded.
+- The file is saved every 5 minutes and on exit. A file that zsaview can't read is never overwritten; the problem
+  is shown in the menu bar menu.
+- The keyboard doesn't report whether a key was tapped or held, so both count the same.
 
 ### Narrower window
 
@@ -204,8 +238,8 @@ At startup zsaview reads `~/.config/zsaview/config.json`, or `$XDG_CONFIG_HOME/z
 `XDG_CONFIG_HOME` is set. Use `--config PATH` to read a different file instead. A missing default file is
 ignored, but a missing `--config` file is an error.
 
-The keys are the `run` flag names without dashes. Values are strings, numbers or booleans. Durations are
-strings such as `"3s"`. The file is JSON with comments: `//` and `/* */` comments and trailing commas are
+The keys are the `run` flag names without dashes. Values are strings, numbers or booleans, and
+`heatmap` also takes a list. Durations are strings such as `"3s"`. The file is JSON with comments: `//` and `/* */` comments and trailing commas are
 allowed.
 
 ```jsonc
@@ -226,7 +260,7 @@ allowed.
   which overrides the built-in defaults.
   For example, `zsaview --overlay=false` opens the normal window even with the config above.
 - **`theme`:** a preset name, a path to a theme file, or an inline theme object as shown.
-- **Relative paths** in `theme`, `font`, `layout-file` and `socket` are resolved against the config file's
+- **Relative paths** in `theme`, `font`, `layout-file`, `heatmap` and `socket` are resolved against the config file's
   directory, and `~` is expanded.
 - **`socket`:** query commands such as `zsaview status` also read it, so they find the running instance.
   `$ZSAVIEW_SOCKET` takes priority over the file.
@@ -238,9 +272,9 @@ allowed.
 
 ### Saved changes
 
-Changes made while zsaview runs, from the menu bar or with `set-theme`, `set-font`, `set-gap` and `set-overlay`,
-are kept for the next start. They go in `state.json` next to the config file (`NAME.state.json` for
-`--config NAME.json`); the config file itself is never modified.
+Changes made while zsaview runs, from the menu bar or with `set-theme`, `set-font`, `set-gap`, `set-overlay`
+and `heatmap show`, are kept for the next start. They go in `state.json` next to the config file
+(`NAME.state.json` for `--config NAME.json`); the config file itself is never modified.
 
 A saved change also wins over a later edit of the same setting in the config file. To go back to the config file,
 choose **Reset to config** in the menu bar menu or run `zsaview reset`. `zsaview config` lists the saved changes.
@@ -284,6 +318,8 @@ internal/oryx            protocol encode/decode + hidapi cgo binding
 internal/device          USB session (pairing, reconnect) and simulator
 internal/keyboard        Voyager matrix → physical geometry
 internal/layout          Oryx GraphQL fetch/cache, keycode labels
+internal/heatmap         key press totals in files
+internal/atomicfile      crash-safe file replacement
 internal/state           thread-safe store + event subscriptions
 internal/ipc             Unix-socket JSON server/client
 internal/gui             Fyne window

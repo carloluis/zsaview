@@ -95,7 +95,7 @@ func TestHoldLabelTruncatesOnSmallKeys(t *testing.T) {
 	test.NewApp()
 	st, _ := Preset("dark")
 	k := newKeyCap(&st)
-	k.set(state.KeyView{Tap: "Space", Hold: "MO Sym+Num"})
+	k.set(state.KeyView{Tap: "Space", Hold: "MO Sym+Num"}, 0)
 	r := test.WidgetRenderer(k)
 
 	r.Layout(fyne.NewSquareSize(20))

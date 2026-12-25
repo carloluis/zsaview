@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,5 +162,41 @@ func TestThemePresetNameIsNotAPath(t *testing.T) {
 	f, _ = Load(write(t, `{"theme": {"extends": "light"}}`), true)
 	if _, ok := f.Object("theme"); !ok {
 		t.Error("inline theme object should be detected")
+	}
+}
+
+func TestPathList(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for body, want := range map[string]func(dir string) []string{
+		`{"heatmap": ["~/a.json", "/b.json", "sub/c.json"]}`: func(dir string) []string {
+			return []string{filepath.Join(home, "a.json"), "/b.json", filepath.Join(dir, "sub/c.json")}
+		},
+		`{"heatmap": "one.json"}`: func(dir string) []string { return []string{filepath.Join(dir, "one.json")} },
+		`{"heatmap": []}`:         func(string) []string { return nil },
+	} {
+		p := write(t, body)
+		f, err := Load(p, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, ok, err := f.String("heatmap")
+		if got := filepath.SplitList(s); err != nil || !ok || !slices.Equal(got, want(filepath.Dir(p))) {
+			t.Errorf("%s: got %q, %v", body, got, err)
+		}
+	}
+	for _, body := range []string{`{"heatmap": [1]}`, `{"heatmap": [""]}`, `{"heatmap": true}`,
+		`{"heatmap": ["a` + string(filepath.ListSeparator) + `b"]}`, `{"theme": ["dark"]}`} {
+		f, err := Load(write(t, body), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key := range f.Settings {
+			if s, _, err := f.String(key); err == nil {
+				t.Errorf("%s: accepted as %q", body, s)
+			}
+		}
 	}
 }

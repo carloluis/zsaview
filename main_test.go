@@ -142,3 +142,28 @@ func TestBadSavedChangesDoNotStopTheApp(t *testing.T) {
 		t.Error("bad config accepted")
 	}
 }
+
+func TestHeatmapSettings(t *testing.T) {
+	cfgPath := writeConfig(t, `{"heatmap": ["mine.json", "/old.json"], "heatmap-enable": true}`)
+	s := load(t, cfgPath)
+	want := []string{filepath.Join(filepath.Dir(cfgPath), "mine.json"), "/old.json"}
+	if !slices.Equal(s.app.Heatmap, want) || !s.app.HeatmapRecord || s.gui.Heatmap {
+		t.Errorf("files %q, record %v, visible %v", s.app.Heatmap, s.app.HeatmapRecord, s.gui.Heatmap)
+	}
+	if s = load(t, cfgPath, "--heatmap", "/x.json"); !slices.Equal(s.app.Heatmap, []string{"/x.json"}) {
+		t.Errorf("the command line should replace the config's files, got %q", s.app.Heatmap)
+	}
+	if err := config.Save(config.SavedPath(cfgPath), map[string]any{"heatmap-visible": true}); err != nil {
+		t.Fatal(err)
+	}
+	if s = load(t, cfgPath); !s.gui.Heatmap || !s.app.HeatmapRecord {
+		t.Error("showing the heatmap should be remembered without affecting recording")
+	}
+	cfg, err := config.Load(writeConfig(t, `{"heatmap": [], "heatmap-enable": true}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSettings(nil, cfg, &config.File{}); err == nil {
+		t.Error("recording without a file accepted")
+	}
+}

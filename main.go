@@ -20,6 +20,7 @@ import (
 	"zsaview/internal/app"
 	"zsaview/internal/config"
 	"zsaview/internal/gui"
+	"zsaview/internal/heatmap"
 	"zsaview/internal/ipc"
 	"zsaview/internal/keyboard"
 	"zsaview/internal/oryx"
@@ -55,6 +56,10 @@ Run the app:
       --layer-swatch MODE         header layer color square: palette (default; Oryx color,
                                   else a fixed per-layer color), oryx (only if set in Oryx), off
       --layer-colors 0=#hex,...   fallback colors per layer for --layer-swatch palette
+      --heatmap FILE[:FILE...]    key press totals: new presses are added to the first file, the others
+                                  are only read (default: heatmap.json in the user's app data folder)
+      --heatmap-enable            record key presses in the first heatmap file
+      --heatmap-visible           tint the keys by how often they are pressed
       --tray=false                no menu bar icon (shows the current layer; menu controls theme and overlay)
       --headless                  no window; serve the CLI only
       --sim                       simulate a keyboard (use 'zsaview inject')
@@ -67,15 +72,18 @@ Query a running instance (JSON on stdout):
   zsaview layers                 all layers
   zsaview keys [LAYER]           resolved keys of LAYER (default: active layer)
   zsaview pressed                keys currently held down
+  zsaview heatmap                key press totals, most used first
   zsaview layout                 raw Oryx layout + source info
   zsaview watch                  stream events as JSON lines (layer, keydown, keyup, device,
-                                 layout, private)
+                                 layout, private, heatmap)
 
 Control:
   zsaview set-layer N            switch the keyboard to layer N (Oryx SET_LAYER)
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
   zsaview private on|off|toggle  ignore key presses: not shown, counted or sent to other programs
+  zsaview heatmap show|hide|toggle
+                                 tint the keys by how often they are pressed
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
   zsaview set-font NAME|FILE     switch the running instance's font ("default" resets it)
   zsaview set-gap N              change the space between the halves (0-8)
@@ -160,6 +168,8 @@ type runFlags struct {
 	swatch, layerColors, themeArg, pos *string
 	font                               *string
 	splitGap                           *float64
+	heatmap                            *string
+	heatmapVisible                     *bool
 }
 
 // newRunFlags defines the `run` flags, which are also the config file keys.
@@ -182,6 +192,9 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	r.themeArg = fs.String("theme", "dark", "")
 	r.font = fs.String("font", "", "")
 	r.splitGap = fs.Float64("split-gap", keyboard.DefaultSplitGap, "")
+	r.heatmap = fs.String("heatmap", heatmap.DefaultPath(), "")
+	fs.BoolVar(&opts.HeatmapRecord, "heatmap-enable", false, "")
+	r.heatmapVisible = fs.Bool("heatmap-visible", false, "")
 	fs.BoolVar(&ov.Enabled, "overlay", false, "")
 	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
 	fs.Float64Var(&ov.BgAlpha, "overlay-bg", ov.BgAlpha, "")
@@ -239,6 +252,10 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	if err := gui.ValidateSplitGap(*r.splitGap); err != nil {
 		return nil, fmt.Errorf("--split-gap: %w", err)
 	}
+	r.opts.Heatmap = filepath.SplitList(*r.heatmap)
+	if r.opts.HeatmapRecord && len(r.opts.Heatmap) == 0 {
+		return nil, errors.New("--heatmap-enable: no --heatmap file to record in")
+	}
 	var style gui.Style
 	themeName := ""
 	_, savedTheme := saved.Settings["theme"]
@@ -260,7 +277,7 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	return &settings{app: r.opts, headless: *r.headless,
 		gui: gui.Options{OnTop: *r.onTop, Socket: r.opts.Socket, Swatch: *r.swatch, LayerColors: colors,
 			Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, SplitGap: *r.splitGap,
-			Font: labelFont}}, nil
+			Font: labelFont, Heatmap: *r.heatmapVisible}}, nil
 }
 
 // loadWithSaved is loadSettings with the changes saved at savedPath. If they no
@@ -388,6 +405,10 @@ func client(cmd string, args []string) error {
 	case "status", "device", "layer", "layers", "pressed", "layout", "reload":
 	case "show", "hide", "toggle", "reset", "quit":
 		req = ipc.Request{Cmd: "ui", Kind: cmd}
+	case "heatmap":
+		if len(args) > 0 {
+			req = ipc.Request{Cmd: "ui", Kind: "heatmap", Arg: args[0]}
+		}
 	case "private":
 		if len(args) < 1 {
 			return fmt.Errorf("private: want on, off or toggle")

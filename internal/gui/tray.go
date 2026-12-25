@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -104,6 +105,9 @@ func problems(snap state.Snapshot) []string {
 	if snap.Layout.Error != "" {
 		out = append(out, "Layout: "+snap.Layout.Error)
 	}
+	if snap.Heatmap.Error != "" {
+		out = append(out, "Heatmap: "+strings.ReplaceAll(snap.Heatmap.Error, "\n", "; "))
+	}
 	return out
 }
 
@@ -135,7 +139,8 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 		t.item("Private mode", snap.Private, func() error {
 			t.v.store.SetPrivate(!snap.Private)
 			return nil
-		}))
+		}),
+		t.item("Show heatmap", t.v.opts.Heatmap, func() error { return t.handle("heatmap", "toggle") }))
 
 	var themes []*fyne.MenuItem
 	for _, n := range ThemeNames() {
@@ -225,10 +230,7 @@ func layerIcon(layer int, bg color.NRGBA) []byte {
 			}
 		}
 	}
-	fg := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-	if lum := 0.299*float64(bg.R) + 0.587*float64(bg.G) + 0.114*float64(bg.B); lum > 150 {
-		fg = color.NRGBA{R: 0x1b, G: 0x1d, B: 0x22, A: 0xff}
-	}
+	fg := textOn(bg)
 	s := strconv.Itoa(layer)
 	if layer < 0 {
 		s = "-"

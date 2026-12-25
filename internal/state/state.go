@@ -4,7 +4,11 @@
 package state
 
 import (
+	"cmp"
+	"math"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,7 +65,8 @@ type KeyView struct {
 	LayerSwitch bool    `json:"layer_switch,omitempty"`
 	Color       string  `json:"color,omitempty"`
 	Pressed     bool    `json:"pressed"`
-	Presses     int     `json:"presses"`
+	Presses     int     `json:"presses"`       // since zsaview started
+	Total       int     `json:"total_presses"` // including the heatmap files
 }
 
 type Stats struct {
@@ -80,11 +85,25 @@ type Snapshot struct {
 	Pressed []KeyView   `json:"pressed"`
 	Stats   Stats       `json:"stats"`
 	Private bool        `json:"private"` // key presses are being ignored
+	Heatmap Heatmap     `json:"heatmap"`
+}
+
+// Heatmap is the state of the heatmap files.
+type Heatmap struct {
+	Recording bool   `json:"recording"`
+	Error     string `json:"error,omitempty"`
+}
+
+// HeatKey identifies a key's total. Layouts are kept apart: another layout has
+// other keys in the same places.
+type HeatKey struct {
+	Layout     string
+	Layer, Key int
 }
 
 // Event is published to subscribers on every change.
 type Event struct {
-	Type  string    `json:"type"` // device, layout, layer, keydown, keyup, private
+	Type  string    `json:"type"` // device, layout, layer, keydown, keyup, private, heatmap
 	Time  time.Time `json:"time"`
 	Layer *int      `json:"layer,omitempty"`
 	Title string    `json:"title,omitempty"`
@@ -103,6 +122,8 @@ type Store struct {
 	layer   int
 	pressed map[[2]int]bool
 	presses map[[2]int]int // [layer, key index]
+	totals  map[HeatKey]int
+	heatmap Heatmap
 	private bool
 	stats   Stats
 	subs    map[int]chan Event
@@ -114,6 +135,7 @@ func New(geo *keyboard.Geometry) *Store {
 		geo:     geo,
 		pressed: map[[2]int]bool{},
 		presses: map[[2]int]int{},
+		totals:  map[HeatKey]int{},
 		subs:    map[int]chan Event{},
 		info:    LayoutInfo{Geometry: geo.Name},
 		stats:   Stats{StartedAt: time.Now()},
@@ -214,6 +236,80 @@ func (s *Store) SetPrivate(on bool) {
 	s.publish(Event{Type: "private", Info: info})
 }
 
+// layoutID is the Oryx ID of the layout that the keyboard is running. That is
+// the firmware's, whatever layout is being shown.
+func (s *Store) layoutID() string {
+	if id, _, _ := strings.Cut(s.device.Firmware, "/"); id != "" {
+		return id
+	}
+	if s.info.HashID != "" {
+		return s.info.HashID
+	}
+	return "unknown"
+}
+
+func (s *Store) LayoutID() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.layoutID()
+}
+
+// AddTotals adds presses from earlier sessions.
+func (s *Store) AddTotals(totals map[HeatKey]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, n := range totals {
+		s.totals[k] += n
+	}
+	s.publish(Event{Type: "heatmap", Info: "loaded"})
+}
+
+// SetHeatmap updates the state of the heatmap files and reports whether it
+// changed.
+func (s *Store) SetHeatmap(h Heatmap) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.heatmap == h {
+		return false
+	}
+	s.heatmap = h
+	s.publish(Event{Type: "heatmap", Info: h.Error})
+	return true
+}
+
+// KeyTotal is how often a key was pressed on a layer.
+type KeyTotal struct {
+	Layer   int     `json:"layer"`
+	Index   int     `json:"index"`
+	Tap     string  `json:"tap"`
+	Hold    string  `json:"hold,omitempty"`
+	Presses int     `json:"presses"`
+	Percent float64 `json:"percent"` // of all presses
+}
+
+// Totals lists the current layout's keys, most used first.
+func (s *Store) Totals() (layout string, all int, keys []KeyTotal) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	layout = s.layoutID()
+	keys = []KeyTotal{}
+	for k, n := range s.totals {
+		if k.Layout != layout || k.Key < 0 || k.Key >= len(s.geo.Keys) || n <= 0 {
+			continue
+		}
+		all += n
+		kv := s.keyView(k.Layer, k.Key)
+		keys = append(keys, KeyTotal{Layer: k.Layer, Index: k.Key, Tap: kv.Tap, Hold: kv.Hold, Presses: n})
+	}
+	for i := range keys {
+		keys[i].Percent = math.Round(1000*float64(keys[i].Presses)/float64(all)) / 10
+	}
+	slices.SortFunc(keys, func(a, b KeyTotal) int {
+		return cmp.Or(b.Presses-a.Presses, a.Layer-b.Layer, a.Index-b.Index)
+	})
+	return layout, all, keys
+}
+
 // Key records a key transition reported at matrix row/col.
 func (s *Store) Key(row, col int, down bool) {
 	s.mu.Lock()
@@ -239,6 +335,7 @@ func (s *Store) Key(row, col int, down bool) {
 	if idx, ok := s.geo.Index(row, col); ok {
 		if down {
 			s.presses[[2]int{s.layer, idx}]++
+			s.totals[HeatKey{s.layoutID(), s.layer, idx}]++
 		}
 		kv := s.keyView(s.layer, idx)
 		e.Key = &kv
@@ -294,7 +391,8 @@ func (s *Store) layerInfo(n int) LayerInfo {
 func (s *Store) keyView(n, idx int) KeyView {
 	gk := s.geo.Keys[idx]
 	kv := KeyView{Index: idx, Name: s.geo.Label(idx), Row: gk.Row, Col: gk.Col, X: gk.X, Y: gk.Y,
-		FromLayer: n, Pressed: s.pressed[[2]int{gk.Row, gk.Col}], Presses: s.presses[[2]int{n, idx}]}
+		FromLayer: n, Pressed: s.pressed[[2]int{gk.Row, gk.Col}], Presses: s.presses[[2]int{n, idx}],
+		Total: s.totals[HeatKey{s.layoutID(), n, idx}]}
 	if s.layout == nil {
 		kv.Tap = kv.Name
 		return kv
@@ -390,5 +488,6 @@ func (s *Store) Snapshot() Snapshot {
 		Pressed: s.pressedViews(),
 		Stats:   s.stats,
 		Private: s.private,
+		Heatmap: s.heatmap,
 	}
 }

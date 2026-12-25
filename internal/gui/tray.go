@@ -140,7 +140,7 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 			t.v.store.SetPrivate(!snap.Private)
 			return nil
 		}),
-		t.item("Show heatmap", t.v.opts.Heatmap, func() error { return t.handle("heatmap", "toggle") }))
+		t.heatmapMenu())
 
 	var themes []*fyne.MenuItem
 	for _, n := range ThemeNames() {
@@ -197,6 +197,24 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 	quit := t.item("Quit", false, func() error { return t.handle("quit", "") })
 	quit.IsQuit = true
 	return append(items, fyne.NewMenuItemSeparator(), quit)
+}
+
+func (t *tray) heatmapMenu() *fyne.MenuItem {
+	o := t.v.opts.Heatmap
+	set := func(change string) func() error {
+		return func() error { return t.handle("heatmap", change) }
+	}
+	items := []*fyne.MenuItem{t.item("Show", o.Visible, set("toggle")), fyne.NewMenuItemSeparator()}
+	for i, s := range HeatStyles {
+		items = append(items, t.item([]string{"Tint keys", "Bars"}[i],
+			o.Style == s || o.Style == "" && i == 0, set("style="+s)))
+	}
+	items = append(items, fyne.NewMenuItemSeparator())
+	for i, s := range HeatScales {
+		items = append(items, t.item([]string{"Square root", "Linear", "Logarithmic", "Rank"}[i],
+			o.Scale == s || o.Scale == "" && i == 0, set("scale="+s)))
+	}
+	return submenu("Heatmap", items...)
 }
 
 // digits is a 3x5 bitmap font, row-major, '#' = set.

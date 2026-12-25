@@ -56,12 +56,12 @@ func TestHeatmapTintsKeysAndKeepsLabels(t *testing.T) {
 		}
 		label := v.caps[0].tap.Text
 
-		v.opts.Heatmap = true
+		v.opts.Heatmap.Visible = true
 		v.refresh()
-		if got := v.caps[0].bg.FillColor; got != heatColor {
-			t.Errorf("%s: most used key = %v, want %v", theme, got, heatColor)
+		if got := v.caps[0].bg.FillColor; got != st.Heat.NRGBA {
+			t.Errorf("%s: most used key = %v, want %v", theme, got, st.Heat)
 		}
-		if got := v.caps[1].bg.FillColor; got == heatColor || got == st.Key.NRGBA {
+		if got := v.caps[1].bg.FillColor; got == st.Heat.NRGBA || got == st.Key.NRGBA {
 			t.Errorf("%s: less used key = %v, want something in between", theme, got)
 		}
 		if got := v.caps[2].bg.FillColor; got != st.Key.NRGBA {

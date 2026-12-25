@@ -59,7 +59,10 @@ Run the app:
       --heatmap FILE[:FILE...]    key press totals: new presses are added to the first file, the others
                                   are only read (default: heatmap.json in the user's app data folder)
       --heatmap-enable            record key presses in the first heatmap file
-      --heatmap-visible           tint the keys by how often they are pressed
+      --heatmap-visible           show how often the keys are pressed
+      --heatmap-style STYLE       fill (default; tint the keys) or bar (at the bottom of each key)
+      --heatmap-scale SCALE       sqrt (default), linear (true proportions), log (brings out rarely used
+                                  keys) or rank (evenly spread, by order of use)
       --tray=false                no menu bar icon (shows the current layer; menu controls theme and overlay)
       --headless                  no window; serve the CLI only
       --sim                       simulate a keyboard (use 'zsaview inject')
@@ -82,8 +85,8 @@ Control:
   zsaview reload                 re-fetch the layout from Oryx
   zsaview show | hide | toggle   show/hide the window or overlay
   zsaview private on|off|toggle  ignore key presses: not shown, counted or sent to other programs
-  zsaview heatmap show|hide|toggle
-                                 tint the keys by how often they are pressed
+  zsaview heatmap show|hide|toggle|style=STYLE|scale=SCALE [...]
+                                 show how often the keys are pressed
   zsaview set-theme NAME|FILE    switch the running instance's theme (re-run to reload a file)
   zsaview set-font NAME|FILE     switch the running instance's font ("default" resets it)
   zsaview set-gap N              change the space between the halves (0-8)
@@ -169,7 +172,7 @@ type runFlags struct {
 	font                               *string
 	splitGap                           *float64
 	heatmap                            *string
-	heatmapVisible                     *bool
+	heatView                           gui.HeatmapOptions
 }
 
 // newRunFlags defines the `run` flags, which are also the config file keys.
@@ -194,7 +197,9 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	r.splitGap = fs.Float64("split-gap", keyboard.DefaultSplitGap, "")
 	r.heatmap = fs.String("heatmap", heatmap.DefaultPath(), "")
 	fs.BoolVar(&opts.HeatmapRecord, "heatmap-enable", false, "")
-	r.heatmapVisible = fs.Bool("heatmap-visible", false, "")
+	fs.BoolVar(&r.heatView.Visible, "heatmap-visible", false, "")
+	fs.StringVar(&r.heatView.Scale, "heatmap-scale", gui.HeatScales[0], "")
+	fs.StringVar(&r.heatView.Style, "heatmap-style", gui.HeatStyles[0], "")
 	fs.BoolVar(&ov.Enabled, "overlay", false, "")
 	fs.Float64Var(&ov.Opacity, "overlay-opacity", ov.Opacity, "")
 	fs.Float64Var(&ov.BgAlpha, "overlay-bg", ov.BgAlpha, "")
@@ -252,6 +257,9 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	if err := gui.ValidateSplitGap(*r.splitGap); err != nil {
 		return nil, fmt.Errorf("--split-gap: %w", err)
 	}
+	if err := r.heatView.Validate(); err != nil {
+		return nil, err
+	}
 	r.opts.Heatmap = filepath.SplitList(*r.heatmap)
 	if r.opts.HeatmapRecord && len(r.opts.Heatmap) == 0 {
 		return nil, errors.New("--heatmap-enable: no --heatmap file to record in")
@@ -277,7 +285,7 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	return &settings{app: r.opts, headless: *r.headless,
 		gui: gui.Options{OnTop: *r.onTop, Socket: r.opts.Socket, Swatch: *r.swatch, LayerColors: colors,
 			Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, SplitGap: *r.splitGap,
-			Font: labelFont, Heatmap: *r.heatmapVisible}}, nil
+			Font: labelFont, Heatmap: r.heatView}}, nil
 }
 
 // loadWithSaved is loadSettings with the changes saved at savedPath. If they no
@@ -407,7 +415,7 @@ func client(cmd string, args []string) error {
 		req = ipc.Request{Cmd: "ui", Kind: cmd}
 	case "heatmap":
 		if len(args) > 0 {
-			req = ipc.Request{Cmd: "ui", Kind: "heatmap", Arg: args[0]}
+			req = ipc.Request{Cmd: "ui", Kind: "heatmap", Arg: strings.Join(args, " ")}
 		}
 	case "private":
 		if len(args) < 1 {

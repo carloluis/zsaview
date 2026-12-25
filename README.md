@@ -129,14 +129,15 @@ or read the keyboard directly.
 
 ### Heatmap
 
-zsaview can record how often you press each key and tint the keys accordingly, from the normal key colour to red
-for the most used key on the layer. Labels stay as they are. Recording and showing are separate, and both are off
-by default:
+zsaview can record how often you press each key and show it on the keys. Labels stay as they are. Recording and
+showing are separate, and both are off by default:
 
 ```jsonc
 {
   "heatmap-enable": true,     // record key presses
-  "heatmap-visible": false,   // tint the keys
+  "heatmap-visible": false,   // show it on the keys
+  "heatmap-style": "fill",
+  "heatmap-scale": "sqrt",
   "heatmap": [                // optional: where the totals are
     "~/Documents/zsaview/this-mac.json",
     "~/Documents/zsaview/old-mac.json"
@@ -150,10 +151,25 @@ have the same first file if the folder is synced. Without `heatmap`, the file is
 `~/Library/Application Support/zsaview/heatmap.json`. On the command line, separate files with `:`.
 
 ```sh
-zsaview heatmap show          # also: hide, toggle; or "Show heatmap" in the menu bar menu
+zsaview heatmap show          # also: hide, toggle; or "Heatmap" in the menu bar menu
+zsaview heatmap style=bar scale=log
 zsaview heatmap               # totals, most used first
 zsaview heatmap | jq -r '.keys[:10][] | "\(.presses)  \(.percent)%  layer \(.layer)  \(.tap)"'
 ```
+
+| `--heatmap-style` | |
+|---|---|
+| `fill` (default) | tints the whole key, from its normal colour to the theme's `heat` colour |
+| `bar` | draws a bar at the bottom of the key, longer for more used keys. The key keeps its colours |
+
+| `--heatmap-scale` | |
+|---|---|
+| `sqrt` (default) | the best general view: busy keys stand out, but don't hide the others |
+| `linear` | true proportions; often only the busiest keys are visible |
+| `log` | brings out rarely used keys, to find those you never use |
+| `rank` | orders the keys by use and spreads them evenly, whatever the difference between them |
+
+All scales are relative to the layer being shown.
 
 - Files hold only totals per layout, month, layer and key, never the order or time of key presses.
 - Key presses in [private mode](#private-mode) and with `--sim` are not recorded.
@@ -223,6 +239,7 @@ zsaview set-theme my-theme.json         # apply or reload on the running instanc
 | `background` | window background; in overlay mode, the backdrop behind the keys (opacity is multiplied by `--overlay-bg`) |
 | `text`, `text_dim`, `hold_text` | tap labels and layer name; transparent keys and subtitles; hold labels |
 | `key`, `key_layer`, `key_pressed`, `text_pressed` | key fill; layer-switch key fill; held key fill; labels on held keys |
+| `heat` | heatmap colour of the most used key |
 | `key_border`, `key_pressed_border`, `key_border_width` | key outline colours and width in pixels (`0` = no border) |
 | `key_radius`, `key_gap` | corner radius (0–0.5 of key size) and gap between keys (0–0.4 of a key unit) |
 | `tap_size`, `hold_size`, `bold_tap` | label heights as a fraction of key size, and bold tap labels |
@@ -238,9 +255,9 @@ At startup zsaview reads `~/.config/zsaview/config.json`, or `$XDG_CONFIG_HOME/z
 `XDG_CONFIG_HOME` is set. Use `--config PATH` to read a different file instead. A missing default file is
 ignored, but a missing `--config` file is an error.
 
-The keys are the `run` flag names without dashes. Values are strings, numbers or booleans, and
-`heatmap` also takes a list. Durations are strings such as `"3s"`. The file is JSON with comments: `//` and `/* */` comments and trailing commas are
-allowed.
+The keys are the `run` flag names without dashes. Values are strings, numbers or booleans, and `heatmap` also
+takes a list. Durations are strings such as `"3s"`. The file is JSON with comments: `//` and `/* */` comments
+and trailing commas are allowed.
 
 ```jsonc
 {
@@ -273,8 +290,8 @@ allowed.
 ### Saved changes
 
 Changes made while zsaview runs, from the menu bar or with `set-theme`, `set-font`, `set-gap`, `set-overlay`
-and `heatmap show`, are kept for the next start. They go in `state.json` next to the config file
-(`NAME.state.json` for `--config NAME.json`); the config file itself is never modified.
+and `heatmap`, are kept for the next start. They go in `state.json` next to the config file (`NAME.state.json`
+for `--config NAME.json`); the config file itself is never modified.
 
 A saved change also wins over a later edit of the same setting in the config file. To go back to the config file,
 choose **Reset to config** in the menu bar menu or run `zsaview reset`. `zsaview config` lists the saved changes.

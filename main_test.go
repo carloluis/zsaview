@@ -147,8 +147,8 @@ func TestHeatmapSettings(t *testing.T) {
 	cfgPath := writeConfig(t, `{"heatmap": ["mine.json", "/old.json"], "heatmap-enable": true}`)
 	s := load(t, cfgPath)
 	want := []string{filepath.Join(filepath.Dir(cfgPath), "mine.json"), "/old.json"}
-	if !slices.Equal(s.app.Heatmap, want) || !s.app.HeatmapRecord || s.gui.Heatmap {
-		t.Errorf("files %q, record %v, visible %v", s.app.Heatmap, s.app.HeatmapRecord, s.gui.Heatmap)
+	if !slices.Equal(s.app.Heatmap, want) || !s.app.HeatmapRecord || s.gui.Heatmap.Visible {
+		t.Errorf("files %q, record %v, visible %v", s.app.Heatmap, s.app.HeatmapRecord, s.gui.Heatmap.Visible)
 	}
 	if s = load(t, cfgPath, "--heatmap", "/x.json"); !slices.Equal(s.app.Heatmap, []string{"/x.json"}) {
 		t.Errorf("the command line should replace the config's files, got %q", s.app.Heatmap)
@@ -156,8 +156,19 @@ func TestHeatmapSettings(t *testing.T) {
 	if err := config.Save(config.SavedPath(cfgPath), map[string]any{"heatmap-visible": true}); err != nil {
 		t.Fatal(err)
 	}
-	if s = load(t, cfgPath); !s.gui.Heatmap || !s.app.HeatmapRecord {
+	if s = load(t, cfgPath); !s.gui.Heatmap.Visible || !s.app.HeatmapRecord {
 		t.Error("showing the heatmap should be remembered without affecting recording")
+	}
+	_, changes, err := s.gui.Heatmap.Update("style=bar scale=log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Save(config.SavedPath(cfgPath), changes); err != nil {
+		t.Fatal(err)
+	}
+	look := gui.HeatmapOptions{Visible: true, Style: "bar", Scale: "log"}
+	if s = load(t, cfgPath); s.gui.Heatmap != look {
+		t.Errorf("after a restart: %+v, want %+v", s.gui.Heatmap, look)
 	}
 	cfg, err := config.Load(writeConfig(t, `{"heatmap": [], "heatmap-enable": true}`), true)
 	if err != nil {

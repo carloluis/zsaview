@@ -82,6 +82,31 @@ func TestUnsafeRevisionIsNotCached(t *testing.T) {
 	}
 }
 
+func TestLoadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layout.json")
+	load := func(body string) (*Layout, error) {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return LoadFile(path)
+	}
+	const bare = `{"hash_id": "abc", "title": "T", "layers": [{"title": "Base", "keys": []}]}`
+	for name, body := range map[string]string{
+		"cache file":            bare,
+		"zsaview layout output": `{"info": {"loaded": true, "title": "T"}, "layout": ` + bare + `}`,
+	} {
+		l, err := load(body)
+		if err != nil || l.HashID != "abc" || l.Title != "T" || len(l.Layers) != 1 {
+			t.Errorf("%s: got %+v, %v", name, l, err)
+		}
+	}
+	for _, body := range []string{`{}`, `{"info": {"loaded": false}, "layout": null}`, `{"layout": {"layers": []}}`, `{`} {
+		if _, err := load(body); err == nil {
+			t.Errorf("%s: accepted", body)
+		}
+	}
+}
+
 // Macros in a layout can hold typed secrets.
 func TestCacheIsPrivate(t *testing.T) {
 	if runtime.GOOS == "windows" {

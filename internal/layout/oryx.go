@@ -190,19 +190,28 @@ func cachePath(ref Ref) (string, error) {
 	return filepath.Join(dir, "zsaview", ref.HashID+"-"+ref.Revision+".json"), nil
 }
 
+// LoadFile reads a cached layout, or one saved from `zsaview layout`, which
+// wraps it as {"info": ..., "layout": ...}.
 func LoadFile(path string) (*Layout, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var l Layout
-	if err := json.Unmarshal(b, &l); err != nil {
+	var file struct {
+		Layout
+		Wrapped *Layout `json:"layout"`
+	}
+	if err := json.Unmarshal(b, &file); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	l := &file.Layout
+	if file.Wrapped != nil {
+		l = file.Wrapped
 	}
 	if len(l.Layers) == 0 {
 		return nil, errors.New(path + ": no layers")
 	}
-	return &l, nil
+	return l, nil
 }
 
 // saveCache stores l for offline use, readable only by the user: macros can

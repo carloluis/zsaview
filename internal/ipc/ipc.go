@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -35,12 +36,34 @@ type Response struct {
 var Commands = []string{"status", "device", "layer", "layers", "keys", "layout", "pressed",
 	"watch", "set-layer", "reload", "private", "heatmap", "inject", "ui"}
 
+// DefaultSocket is $ZSAVIEW_SOCKET, or else a path in a folder that belongs to
+// the user. In the shared /tmp, another user could take the path first.
 func DefaultSocket() string {
+	const name = "zsaview.sock"
 	if p := os.Getenv("ZSAVIEW_SOCKET"); p != "" {
 		return p
 	}
-	return filepath.Join(os.TempDir(), "zsaview.sock")
+	for _, env := range []string{"TMPDIR", "XDG_RUNTIME_DIR"} {
+		if dir := os.Getenv(env); dir != "" {
+			return filepath.Join(dir, name)
+		}
+	}
+	if dir := cacheDir(); dir != "" && runtime.GOOS != "windows" {
+		return filepath.Join(dir, name)
+	}
+	return filepath.Join(os.TempDir(), name) // per user on Windows
 }
+
+// cacheDir is zsaview's cache folder, or "" if there is no home folder.
+func cacheDir() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "zsaview")
+}
+
+var chmod = os.Chmod // replaced in tests
 
 type Server struct {
 	Store  *state.Store
@@ -66,11 +89,20 @@ func (s *Server) Listen(path string) error {
 		}
 		_ = os.Remove(path)
 	}
+	// Other folders are not created: the path may be mistyped.
+	if dir := filepath.Dir(path); dir == cacheDir() {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+	}
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		return err
 	}
-	_ = os.Chmod(path, 0o600)
+	if err := chmod(path, 0o600); err != nil && runtime.GOOS != "windows" {
+		_ = ln.Close() // also removes the socket
+		return fmt.Errorf("cannot restrict the socket to your user: %w", err)
+	}
 	s.ln = ln
 	go s.serve()
 	return nil

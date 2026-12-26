@@ -67,7 +67,8 @@ Run the app:
       --tray=false                no menu bar icon (shows the current layer; menu controls theme and overlay)
       --headless                  no window; serve the CLI only
       --sim                       simulate a keyboard (use 'zsaview inject')
-      --socket PATH               control socket (default $ZSAVIEW_SOCKET or $TMPDIR/zsaview.sock)
+      --socket PATH               control socket (default $ZSAVIEW_SOCKET, or zsaview.sock in $TMPDIR,
+                                  $XDG_RUNTIME_DIR or the user's cache folder)
 
 Query a running instance (JSON on stdout):
   zsaview status                 full state snapshot (device, layout, layer, pressed keys, stats)

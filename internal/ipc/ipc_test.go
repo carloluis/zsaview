@@ -2,9 +2,12 @@ package ipc
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,12 +30,14 @@ func TestServerRoundTrip(t *testing.T) {
 	}
 
 	events := make(chan string, 8)
-	go Watch(sock, func(line []byte) bool {
-		var e state.Event
-		_ = json.Unmarshal(line, &e)
-		events <- e.Type
-		return true
-	})
+	go func() {
+		_ = Watch(sock, func(line []byte) bool {
+			var e state.Event
+			_ = json.Unmarshal(line, &e)
+			events <- e.Type
+			return true
+		})
+	}()
 	time.Sleep(100 * time.Millisecond) // let the watcher subscribe
 
 	two := 2
@@ -121,6 +126,76 @@ func TestListenOnlyReplacesSockets(t *testing.T) {
 		t.Fatalf("stale socket not replaced: %v", err)
 	}
 	srv.Close()
+}
+
+// shortTempDir is for sockets: their paths are limited to about 100 bytes,
+// which t.TempDir can exceed.
+func shortTempDir(t *testing.T) string {
+	dir, err := os.MkdirTemp("/tmp", "zsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+// In a folder shared with other users, one of them could take the path first.
+func TestDefaultSocketIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the temporary folder is per user")
+	}
+	home := shortTempDir(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv("ZSAVIEW_SOCKET", "")
+
+	for _, tc := range []struct{ tmp, runtime, want string }{
+		{"/t", "/r", "/t/zsaview.sock"},
+		{"", "/r", "/r/zsaview.sock"},
+	} {
+		t.Setenv("TMPDIR", tc.tmp)
+		t.Setenv("XDG_RUNTIME_DIR", tc.runtime)
+		if got := DefaultSocket(); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
+		}
+	}
+
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	sock := DefaultSocket()
+	if !strings.HasPrefix(sock, home+"/") {
+		t.Fatalf("socket %s is outside the home folder", sock)
+	}
+	srv := &Server{Store: state.New(keyboard.Voyager)}
+	if err := srv.Listen(sock); err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	for path, want := range map[string]os.FileMode{filepath.Dir(sock): 0o700, sock: 0o600} {
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != want {
+			t.Errorf("%s: mode %o, want %o", path, got, want)
+		}
+	}
+}
+
+func TestListenFailsIfSocketCannotBeRestricted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix permissions")
+	}
+	chmod = func(string, os.FileMode) error { return errors.New("not permitted") }
+	t.Cleanup(func() { chmod = os.Chmod })
+	sock := filepath.Join(shortTempDir(t), "z.sock")
+	srv := &Server{Store: state.New(keyboard.Voyager)}
+	if err := srv.Listen(sock); err == nil {
+		srv.Close()
+		t.Fatal("serving on a socket that others may be able to use")
+	}
+	if _, err := os.Lstat(sock); !os.IsNotExist(err) {
+		t.Errorf("socket left behind: %v", err)
+	}
 }
 
 func TestPrivateCommand(t *testing.T) {

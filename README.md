@@ -331,7 +331,8 @@ zsaview devices                    # list ZSA HID interfaces
 zsaview inject tap 13              # --sim only: tap key 13 (also: keydown/keyup K, layer N)
 ```
 
-The socket is `$ZSAVIEW_SOCKET`, then the config file's `socket`, then `$TMPDIR/zsaview.sock`.
+The socket is `$ZSAVIEW_SOCKET`, then the config file's `socket`, then `zsaview.sock` in `$TMPDIR`,
+else in `$XDG_RUNTIME_DIR`, else in zsaview's cache folder. Only your user can connect to it.
 Every command accepts `--socket PATH` and `--config PATH`.
 
 Key indices are Oryx order (`k00`–`k51`): left half rows top to bottom, then left thumbs (24, 25),

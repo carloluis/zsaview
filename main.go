@@ -389,8 +389,10 @@ func client(cmd string, args []string) error {
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	socket := fs.String("socket", defSocket, "control socket")
 	fs.String("config", "", "config file")
-	_ = fs.Parse(args)
-	args = fs.Args()
+	args, err = parseMixed(fs, args)
+	if err != nil {
+		return err
+	}
 
 	intArg := func(i int, what string) (*int, error) {
 		if len(args) <= i {
@@ -499,6 +501,34 @@ func client(cmd string, args []string) error {
 		return printJSON(map[string]bool{"ok": true})
 	}
 	return printJSON(data)
+}
+
+// parseMixed parses flags placed before, between or after the arguments, and
+// returns the arguments. The flag package stops at the first argument, and
+// takes negative numbers for flags. All flags in fs must take a value.
+func parseMixed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var rest []string
+	for len(args) > 0 {
+		a := args[0]
+		if a == "--" {
+			return append(rest, args[1:]...), nil
+		}
+		_, err := strconv.ParseFloat(a, 64)
+		if err == nil || a == "-" || !strings.HasPrefix(a, "-") {
+			rest = append(rest, a)
+			args = args[1:]
+			continue
+		}
+		n := 1
+		if !strings.Contains(a, "=") {
+			n = min(2, len(args)) // the value is the next argument
+		}
+		if err := fs.Parse(args[:n]); err != nil {
+			return nil, err
+		}
+		args = args[n:]
+	}
+	return rest, nil
 }
 
 // wantsHelp reports whether -h, -help or --help appears before "--".

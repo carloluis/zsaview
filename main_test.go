@@ -1,6 +1,8 @@
 package main
 
 import (
+	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -76,6 +78,38 @@ func TestWantsHelp(t *testing.T) {
 	for _, args := range [][]string{nil, {"help-me"}, {"--overlay"}, {"--", "--help"}} {
 		if wantsHelp(args) {
 			t.Errorf("%v: unexpected help", args)
+		}
+	}
+}
+
+func TestParseMixed(t *testing.T) {
+	parse := func(args []string) (string, []string, error) {
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		socket := fs.String("socket", "default", "")
+		rest, err := parseMixed(fs, args)
+		return *socket, rest, err
+	}
+	for _, tc := range []struct {
+		in     []string
+		socket string
+		want   []string
+	}{
+		{[]string{"--socket", "X", "1"}, "X", []string{"1"}},
+		{[]string{"1", "--socket", "X"}, "X", []string{"1"}},
+		{[]string{"tap", "-socket=X", "3"}, "X", []string{"tap", "3"}},
+		{[]string{"-1"}, "default", []string{"-1"}},
+		{[]string{"--socket", "X", "-1"}, "X", []string{"-1"}},
+		{[]string{"--socket", "X", "--", "--socket", "Y"}, "X", []string{"--socket", "Y"}},
+	} {
+		socket, rest, err := parse(tc.in)
+		if err != nil || socket != tc.socket || !slices.Equal(rest, tc.want) {
+			t.Errorf("%q: got socket %q, args %q, error %v; want %q, %q", tc.in, socket, rest, err, tc.socket, tc.want)
+		}
+	}
+	for _, args := range [][]string{{"1", "--sokcet", "X"}, {"1", "--socket"}} {
+		if _, _, err := parse(args); err == nil {
+			t.Errorf("%q: accepted", args)
 		}
 	}
 }

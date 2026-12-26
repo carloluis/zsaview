@@ -32,3 +32,30 @@ func TestSetLayerCommand(t *testing.T) {
 		t.Fatalf("bad set-layer report: %v", b[:4])
 	}
 }
+
+func TestPickRawHID(t *testing.T) {
+	const voyager, moonlander = 0x1977, 0x1969
+	dev := func(path string, pid, page, usage uint16) DeviceInfo {
+		return DeviceInfo{Path: path, ProductID: pid, UsagePage: page, Usage: usage}
+	}
+	moonKeys := dev("moon-keys", moonlander, 1, 6)
+	moonRaw := dev("moon-raw", moonlander, RawUsagePage, RawUsage)
+	voyKeys := dev("voy-keys", voyager, 1, 6)
+	voyOther := dev("voy-other", voyager, 0xFF31, 0x74)
+	voyRaw := dev("voy-raw", voyager, RawUsagePage, RawUsage)
+	for _, tc := range []struct {
+		devs []DeviceInfo
+		want string
+	}{
+		{[]DeviceInfo{moonKeys, moonRaw, voyKeys, voyOther, voyRaw}, "voy-raw"},
+		{[]DeviceInfo{moonRaw, voyOther}, "voy-other"},
+		{[]DeviceInfo{moonKeys, moonRaw}, "moon-raw"},
+		{[]DeviceInfo{moonRaw, voyKeys}, "moon-raw"},
+		{[]DeviceInfo{voyKeys}, ""},
+	} {
+		got, ok := pickRawHID(tc.devs, func(pid uint16) bool { return pid == voyager })
+		if got.Path != tc.want || ok != (tc.want != "") {
+			t.Errorf("%+v: got %q, %v; want %q", tc.devs, got.Path, ok, tc.want)
+		}
+	}
+}

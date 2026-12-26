@@ -5,6 +5,7 @@
 A small cross-platform (Fyne) Keymapp-style viewer for a **ZSA Voyager** connected over USB.
 It shows your Oryx layout, follows the active layer and highlights keys as you press them.
 All internal state can be queried from the shell.
+Other ZSA keyboards are not supported: zsaview says so in the window and menu bar, and doesn't connect to them.
 
 ## How it works
 

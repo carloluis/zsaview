@@ -70,21 +70,33 @@ func Enumerate(vid, pid uint16) []DeviceInfo {
 	return out
 }
 
-// FindRawHID returns the Oryx raw-HID interface of the first ZSA keyboard.
-func FindRawHID() (DeviceInfo, bool) {
-	var fallback *DeviceInfo
-	for _, d := range Enumerate(VendorID, 0) {
-		if d.UsagePage == RawUsagePage && d.Usage == RawUsage {
-			return d, true
+// FindRawHID returns the Oryx raw-HID interface of the first ZSA keyboard whose
+// product ID is supported, or else of the first other one.
+func FindRawHID(supported func(pid uint16) bool) (DeviceInfo, bool) {
+	return pickRawHID(Enumerate(VendorID, 0), supported)
+}
+
+func pickRawHID(devs []DeviceInfo, supported func(pid uint16) bool) (DeviceInfo, bool) {
+	var best DeviceInfo
+	bestScore := 0
+	for _, d := range devs {
+		score := 0
+		switch {
+		case d.UsagePage == RawUsagePage && d.Usage == RawUsage:
+			score = 2
+		case d.UsagePage >= 0xFF00: // another vendor-defined interface
+			score = 1
+		default:
+			continue
 		}
-		if d.UsagePage >= 0xFF00 && fallback == nil {
-			fallback = &d
+		if supported(d.ProductID) {
+			score += 2
+		}
+		if score > bestScore {
+			best, bestScore = d, score
 		}
 	}
-	if fallback != nil {
-		return *fallback, true
-	}
-	return DeviceInfo{}, false
+	return best, bestScore > 0
 }
 
 // Device is an open HID handle. Read and Write may be used from different

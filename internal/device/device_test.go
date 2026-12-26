@@ -14,10 +14,12 @@ import (
 	"zsaview/internal/state"
 )
 
+const voyagerID = 0x1977
+
 func TestOpenErrorStaysInStatus(t *testing.T) {
 	store := state.New(keyboard.Voyager)
 	u := NewUSB(store)
-	err := u.connect(context.Background(), oryx.DeviceInfo{Path: "no-such-device"})
+	err := u.connect(context.Background(), oryx.DeviceInfo{Path: "no-such-device", ProductID: voyagerID})
 	if err == nil {
 		t.Fatal("expected an open error")
 	}
@@ -64,7 +66,7 @@ func TestQueuedCommandsAreDroppedOnReconnect(t *testing.T) {
 	session := func(steps ...func() []byte) *fakePort {
 		p := &fakePort{steps: steps}
 		u.open = func(string) (port, error) { return p, nil }
-		if err := u.connect(context.Background(), oryx.DeviceInfo{}); err == nil {
+		if err := u.connect(context.Background(), oryx.DeviceInfo{ProductID: voyagerID}); err == nil {
 			t.Fatal("expected the session to end with an error")
 		}
 		return p
@@ -87,5 +89,34 @@ func TestQueuedCommandsAreDroppedOnReconnect(t *testing.T) {
 	want := [][]byte{oryx.SetLayerCommand(3, true)}
 	if !slices.EqualFunc(got, want, bytes.Equal) {
 		t.Errorf("layer commands after reconnecting = %v, want only %v", got, want)
+	}
+}
+
+func TestOtherKeyboardsAreNotSupported(t *testing.T) {
+	for _, tc := range []struct {
+		info oryx.DeviceInfo
+		want string
+	}{
+		{oryx.DeviceInfo{ProductID: 0x1969}, "Moonlander is not supported"},
+		{oryx.DeviceInfo{ProductID: 0x9999, Product: "New Board"}, "New Board is not supported"},
+		{oryx.DeviceInfo{ProductID: 0x9999}, "ZSA keyboard 0x9999 is not supported"},
+	} {
+		store := state.New(keyboard.Voyager)
+		store.UpdateDevice(func(d *state.Device) { // left from a Voyager
+			d.Mode, d.Product, d.Firmware = "usb", "Voyager", "abc/def"
+		})
+		u := NewUSB(store)
+		u.open = func(string) (port, error) {
+			t.Error("the keyboard was opened")
+			return nil, errors.New("opened")
+		}
+		if err := u.connect(context.Background(), tc.info); !errors.Is(err, errUnsupported) {
+			t.Errorf("%+v: error %v", tc.info, err)
+		}
+		d := store.Device()
+		if d.Connected || d.Paired || d.Mode != "usb" || d.Firmware != "" || d.ProductID != tc.info.ProductID ||
+			!strings.HasPrefix(d.Status, tc.want) {
+			t.Errorf("device = %+v, want status %q", d, tc.want)
+		}
 	}
 }

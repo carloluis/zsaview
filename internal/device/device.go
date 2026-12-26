@@ -2,12 +2,14 @@
 package device
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
 	"time"
 
+	"zsaview/internal/keyboard"
 	"zsaview/internal/oryx"
 	"zsaview/internal/state"
 )
@@ -21,7 +23,19 @@ type Controller interface {
 
 var ErrNotConnected = errors.New("keyboard not connected")
 
-var errOpen = errors.New("cannot open keyboard")
+var (
+	errOpen        = errors.New("cannot open keyboard")
+	errUnsupported = errors.New("is not supported (only the Voyager is)")
+)
+
+func supported(pid uint16) bool {
+	_, ok := keyboard.ForProduct(pid)
+	return ok
+}
+
+func productName(info oryx.DeviceInfo) string {
+	return cmp.Or(oryx.Products[info.ProductID], info.Product, fmt.Sprintf("ZSA keyboard 0x%04x", info.ProductID))
+}
 
 // port is an open raw HID connection.
 type port interface {
@@ -60,30 +74,38 @@ func (u *USB) Inject(string, int, int) error {
 
 func (u *USB) Run(ctx context.Context) {
 	u.store.UpdateDevice(func(d *state.Device) { d.Mode = "usb"; d.Status = "searching for keyboard" })
-	lastOpenErr := ""
+	lastErr := ""
 	for ctx.Err() == nil {
-		info, ok := oryx.FindRawHID()
+		info, ok := oryx.FindRawHID(supported)
 		if !ok {
 			u.setStatus("no ZSA keyboard found (USB)")
 			sleep(ctx, time.Second)
 			continue
 		}
 		err := u.connect(ctx, info)
-		openErr := ""
-		if errors.Is(err, errOpen) {
-			openErr = err.Error()
+		repeated := ""
+		if errors.Is(err, errOpen) || errors.Is(err, errUnsupported) {
+			repeated = err.Error()
 		}
-		// An open error repeats on every retry; log it once.
-		if err != nil && (openErr == "" || openErr != lastOpenErr) {
+		// These errors repeat on every retry; log them once.
+		if err != nil && (repeated == "" || repeated != lastErr) {
 			log.Printf("device: %v", err)
 		}
-		lastOpenErr = openErr
+		lastErr = repeated
 		sleep(ctx, time.Second)
 	}
 }
 
 // connect runs one session and leaves its outcome in the device status.
 func (u *USB) connect(ctx context.Context, info oryx.DeviceInfo) error {
+	if !supported(info.ProductID) {
+		err := fmt.Errorf("%s %w", productName(info), errUnsupported)
+		u.store.UpdateDevice(func(d *state.Device) {
+			*d = state.Device{Mode: d.Mode, Product: productName(info), ProductID: info.ProductID,
+				Path: info.Path, Status: err.Error()}
+		})
+		return err
+	}
 	err := u.session(ctx, info)
 	u.store.UpdateDevice(func(d *state.Device) {
 		d.Connected, d.Paired = false, false
@@ -110,13 +132,9 @@ func (u *USB) session(ctx context.Context, info oryx.DeviceInfo) error {
 	for len(u.cmds) > 0 {
 		<-u.cmds
 	}
-	product := oryx.Products[info.ProductID]
-	if product == "" {
-		product = info.Product
-	}
 	u.store.UpdateDevice(func(d *state.Device) {
 		d.Connected, d.Paired = true, false
-		d.Product, d.ProductID, d.Path = product, info.ProductID, info.Path
+		d.Product, d.ProductID, d.Path = productName(info), info.ProductID, info.Path
 		d.Firmware, d.Protocol = "", 0
 		d.Status = "pairing"
 	})

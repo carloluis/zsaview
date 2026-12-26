@@ -23,14 +23,23 @@ var ErrNotConnected = errors.New("keyboard not connected")
 
 var errOpen = errors.New("cannot open keyboard")
 
+// port is an open raw HID connection.
+type port interface {
+	Write(report []byte) error
+	Read(buf []byte, timeout time.Duration) (int, error)
+	Close()
+}
+
 // USB talks to a real keyboard over raw HID, reconnecting as needed.
 type USB struct {
 	store *state.Store
 	cmds  chan []byte
+	open  func(path string) (port, error) // replaced in tests
 }
 
 func NewUSB(store *state.Store) *USB {
-	return &USB{store: store, cmds: make(chan []byte, 8)}
+	return &USB{store: store, cmds: make(chan []byte, 8),
+		open: func(path string) (port, error) { return oryx.Open(path) }}
 }
 
 func (u *USB) SetLayer(n int) error {
@@ -91,11 +100,16 @@ func (u *USB) setStatus(s string) {
 }
 
 func (u *USB) session(ctx context.Context, info oryx.DeviceInfo) error {
-	dev, err := oryx.Open(info.Path)
+	dev, err := u.open(info.Path)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errOpen, err)
 	}
 	defer dev.Close()
+	// Drop commands left from before a disconnect. New ones are refused until
+	// the keyboard is paired.
+	for len(u.cmds) > 0 {
+		<-u.cmds
+	}
 	product := oryx.Products[info.ProductID]
 	if product == "" {
 		product = info.Product

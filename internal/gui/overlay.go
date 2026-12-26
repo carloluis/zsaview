@@ -214,7 +214,7 @@ func ParseOverlayPos(s string) (x, y float64, err error) {
 	if ok && err == nil {
 		y, err = strconv.ParseFloat(strings.TrimSpace(ys), 64)
 	}
-	if !ok || err != nil || x < 0 || x > 100 || y < 0 || y > 100 {
+	if !ok || err != nil || !within(x, 0, 100) || !within(y, 0, 100) {
 		return 0, 0, fmt.Errorf("want one of %s, or X,Y in percent (0-100), got %q",
 			strings.Join(OverlayPositionNames, ", "), s)
 	}
@@ -231,13 +231,16 @@ func formatOverlayPos(x, y float64) string {
 	return fmt.Sprintf("%g,%g", x*100, y*100)
 }
 
+// within reports whether v is in lo..hi. It is false for NaN.
+func within(v, lo, hi float64) bool { return v >= lo && v <= hi }
+
 func (o OverlayOptions) Validate() error {
 	switch {
-	case o.Opacity < 0.1 || o.Opacity > 1:
+	case !within(o.Opacity, 0.1, 1):
 		return fmt.Errorf("overlay opacity must be within 0.1..1")
-	case o.BgAlpha < 0 || o.BgAlpha > 1:
+	case !within(o.BgAlpha, 0, 1):
 		return fmt.Errorf("overlay bg must be within 0..1")
-	case o.Scale < 0.3 || o.Scale > 3:
+	case !within(o.Scale, 0.3, 3):
 		return fmt.Errorf("overlay scale must be within 0.3..3")
 	case o.Fade < 0:
 		return fmt.Errorf("overlay fade must not be negative")

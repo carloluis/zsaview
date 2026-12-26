@@ -25,7 +25,7 @@ func TestParseOverlayPos(t *testing.T) {
 			t.Errorf("%q: got %v,%v,%v", name, x, y, err)
 		}
 	}
-	for _, bad := range []string{"50", "a,1", "101,0", "0,-1", "", "middle"} {
+	for _, bad := range []string{"50", "a,1", "101,0", "0,-1", "", "middle", "NaN,50", "50,NaN"} {
 		if _, _, err := ParseOverlayPos(bad); err == nil {
 			t.Errorf("%q: expected error", bad)
 		}
@@ -127,12 +127,14 @@ func TestParseOverlayUpdate(t *testing.T) {
 }
 
 func TestParseOverlayUpdateValidatesMergedOptions(t *testing.T) {
-	u, err := ParseOverlayUpdate([]string{"scale=0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := u.Apply(DefaultOverlay()); err == nil {
-		t.Fatal("invalid scale should fail")
+	for _, arg := range []string{"scale=0", "scale=NaN", "opacity=NaN", "bg=NaN"} {
+		u, err := ParseOverlayUpdate([]string{arg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := u.Apply(DefaultOverlay()); err == nil {
+			t.Errorf("%s: accepted", arg)
+		}
 	}
 }
 

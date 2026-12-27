@@ -223,15 +223,16 @@ func (s *Sim) Inject(kind string, a, b int) error {
 			return fmt.Errorf("key index %d out of range", idx)
 		}
 		k := s.store.Geometry().Keys[idx]
-		if kind != "keyup" {
-			Apply(s.store, oryx.Event{Kind: oryx.KindKeyDown, Row: k.Row, Col: k.Col})
-		}
-		if kind == "tap" {
-			time.AfterFunc(150*time.Millisecond, func() {
-				Apply(s.store, oryx.Event{Kind: oryx.KindKeyUp, Row: k.Row, Col: k.Col})
-			})
-		} else if kind == "keyup" {
-			Apply(s.store, oryx.Event{Kind: oryx.KindKeyUp, Row: k.Row, Col: k.Col})
+		down := oryx.Event{Kind: oryx.KindKeyDown, Row: k.Row, Col: k.Col}
+		up := oryx.Event{Kind: oryx.KindKeyUp, Row: k.Row, Col: k.Col}
+		switch kind {
+		case "keydown":
+			Apply(s.store, down)
+		case "keyup":
+			Apply(s.store, up)
+		case "tap":
+			Apply(s.store, down)
+			time.AfterFunc(150*time.Millisecond, func() { Apply(s.store, up) })
 		}
 	default:
 		return fmt.Errorf("unknown inject kind %q (layer, keydown, keyup, tap)", kind)

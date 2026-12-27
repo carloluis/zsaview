@@ -43,18 +43,18 @@ func Standardize(b []byte) ([]byte, error) {
 	// Pass 2: drop commas that are followed only by whitespace and a closing bracket.
 	comma := -1
 	for i := 0; i < n; i++ {
-		switch c := out[i]; {
-		case c == '"':
+		switch out[i] {
+		case '"':
 			i = skipString(out, i)
 			comma = -1
-		case c == ',':
+		case ',':
 			comma = i
-		case c == '}' || c == ']':
+		case '}', ']':
 			if comma >= 0 {
 				out[comma] = ' '
 			}
 			comma = -1
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+		case ' ', '\t', '\n', '\r':
 		default:
 			comma = -1
 		}

@@ -48,11 +48,14 @@ type port interface {
 type USB struct {
 	store *state.Store
 	cmds  chan []byte
-	open  func(path string) (port, error) // replaced in tests
+	// Replaced in tests.
+	find func() (oryx.DeviceInfo, bool)
+	open func(path string) (port, error)
 }
 
 func NewUSB(store *state.Store) *USB {
 	return &USB{store: store, cmds: make(chan []byte, 8),
+		find: func() (oryx.DeviceInfo, bool) { return oryx.FindRawHID(supported) },
 		open: func(path string) (port, error) { return oryx.Open(path) }}
 }
 
@@ -76,7 +79,7 @@ func (u *USB) Run(ctx context.Context) {
 	u.store.UpdateDevice(func(d *state.Device) { d.Mode = "usb"; d.Status = "searching for keyboard" })
 	lastErr := ""
 	for ctx.Err() == nil {
-		info, ok := oryx.FindRawHID(supported)
+		info, ok := u.find()
 		if !ok {
 			u.setStatus("no ZSA keyboard found (USB)")
 			sleep(ctx, time.Second)

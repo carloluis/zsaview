@@ -24,6 +24,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"zsaview/internal/keyboard"
+	"zsaview/internal/layout"
 	"zsaview/internal/state"
 )
 
@@ -766,6 +767,16 @@ func newKeyCap(st *Style) *keyCap {
 func (k *keyCap) set(v state.KeyView, icons iconSet, heat float64, heatStyle string) {
 	st := k.st
 	bg, fg, hold, border := st.Key, st.Text, st.HoldText, st.KeyBorder
+	if st.KeyTypes && !v.Transparent {
+		switch v.Kind {
+		case layout.KindModifier:
+			bg = st.KeyModifier
+		case layout.KindDual:
+			bg = st.KeyDual
+		case layout.KindMacro:
+			bg = st.KeyMacro
+		}
+	}
 	if v.LayerSwitch {
 		bg = st.KeyLayer
 	}

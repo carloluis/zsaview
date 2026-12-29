@@ -68,3 +68,28 @@ func TestActionLabel(t *testing.T) {
 		t.Errorf("MO label = %q", got)
 	}
 }
+
+func TestKeyKind(t *testing.T) {
+	for in, want := range map[string]Kind{
+		`{"tap":{"code":"KC_A"}}`:           KindPlain,
+		`{}`:                                KindPlain,
+		`{"tap":{"code":"KC_RIGHT_SHIFT"}}`: KindModifier,
+		`{"tap":{"code":"MEH_T"}}`:          KindModifier,
+		`{"tap":{"code":"OSM","modifier":"KC_LEFT_SHIFT"}}`:                      KindModifier,
+		`{"tap":{"code":"KC_LEFT_SHIFT","modifiers":{"leftCtrl":true}}}`:         KindModifier,
+		`{"tap":{"code":"KC_TAB","modifiers":{"leftCtrl":true}}}`:                KindPlain,
+		`{"tap":{"code":"KC_A"},"hold":{"code":"KC_LEFT_GUI"}}`:                  KindDual,
+		`{"tap":{"code":"KC_LPRN"},"doubleTap":{"code":"KC_RPRN","macro":null}}`: KindDual,
+		`{"tap":{"code":"KC_A"},"hold":{"code":"KC_NO"}}`:                        KindPlain,
+		`{"tap":{"code":"KC_NO"},"hold":{"code":"KC_LEFT_GUI"}}`:                 KindModifier,
+		`{"tap":{"code":"ST_MACRO_0","macro":{"actions":[]}}}`:                   KindMacro,
+	} {
+		var k Key
+		if err := json.Unmarshal([]byte(in), &k); err != nil {
+			t.Fatal(err)
+		}
+		if got := k.Kind(); got != want {
+			t.Errorf("%s: got %q, want %q", in, got, want)
+		}
+	}
+}

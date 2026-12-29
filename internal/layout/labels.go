@@ -95,6 +95,14 @@ func (m *Modifiers) prefix() string {
 	return strings.Join(p, "+") + "+"
 }
 
+// modCodes maps the plain modifier keys, without KC_, to the modifier they hold.
+var modCodes = map[string]rune{
+	"LEFT_CTRL": 'c', "LCTL": 'c', "RIGHT_CTRL": 'c', "RCTL": 'c',
+	"LEFT_SHIFT": 's', "LSFT": 's', "RIGHT_SHIFT": 's', "RSFT": 's',
+	"LEFT_ALT": 'a', "LALT": 'a', "RIGHT_ALT": 'a', "RALT": 'a',
+	"LEFT_GUI": 'g', "LGUI": 'g', "RIGHT_GUI": 'g', "RGUI": 'g',
+}
+
 // combo names an action that only holds modifiers: Meh is Ctrl+Shift+Alt, and
 // Hyper adds GUI. It returns "" for anything else.
 func (a *Action) combo() string {
@@ -102,14 +110,14 @@ func (a *Action) combo() string {
 		return ""
 	}
 	m := *a.Modifiers
-	switch strings.TrimPrefix(a.Code, "KC_") {
-	case "LEFT_CTRL", "LCTL", "RIGHT_CTRL", "RCTL":
+	switch modCodes[strings.TrimPrefix(a.Code, "KC_")] {
+	case 'c':
 		m.LeftCtrl = true
-	case "LEFT_SHIFT", "LSFT", "RIGHT_SHIFT", "RSFT":
+	case 's':
 		m.LeftShift = true
-	case "LEFT_ALT", "LALT", "RIGHT_ALT", "RALT":
+	case 'a':
 		m.LeftAlt = true
-	case "LEFT_GUI", "LGUI", "RIGHT_GUI", "RGUI":
+	case 'g':
 		m.LeftGui = true
 	default:
 		return ""
@@ -129,12 +137,24 @@ var layerCodes = map[string]bool{"MO": true, "TO": true, "TG": true, "TT": true,
 // IsLayerSwitch reports whether the action changes layers.
 func (a *Action) IsLayerSwitch() bool { return a != nil && layerCodes[a.Code] }
 
+func (a *Action) isMacro() bool { return len(a.Macro) > 0 && string(a.Macro) != "null" }
+
+// isModifier reports whether the action only holds modifiers.
+func (a *Action) isModifier() bool {
+	switch c := strings.TrimPrefix(a.Code, "KC_"); c {
+	case "MEH", "MEH_T", "HYPR", "HYPR_T", "ALL_T", "OSM":
+		return true
+	default:
+		return modCodes[c] != 0
+	}
+}
+
 // Label renders an action; layerTitle resolves layer numbers to names.
 func (a *Action) Label(layerTitle func(int) string) string {
 	if a == nil {
 		return ""
 	}
-	if len(a.Macro) > 0 && string(a.Macro) != "null" {
+	if a.isMacro() {
 		return "Macro"
 	}
 	if layerCodes[a.Code] && a.Layer != nil {
@@ -159,4 +179,36 @@ func (a *Action) Label(layerTitle func(int) string) string {
 func (k *Key) IsTransparent() bool {
 	return k.Tap != nil && (k.Tap.Code == "KC_TRANSPARENT" || k.Tap.Code == "KC_TRNS") &&
 		k.Hold == nil && k.CustomLabel == ""
+}
+
+// Kind is what sort of key a key is, for coloring.
+type Kind string
+
+const (
+	KindPlain    Kind = ""
+	KindModifier Kind = "modifier"
+	KindDual     Kind = "dual" // does more than one thing, e.g. when held or tapped twice
+	KindMacro    Kind = "macro"
+)
+
+func (k *Key) Kind() Kind {
+	var only *Action
+	for _, a := range []*Action{k.Tap, k.Hold, k.DoubleTap, k.TapHold} {
+		if a == nil || !a.isMacro() && (a.Code == "" || a.Code == "KC_NO") {
+			continue
+		}
+		if only != nil {
+			return KindDual
+		}
+		only = a
+	}
+	switch {
+	case only == nil:
+		return KindPlain
+	case only.isMacro():
+		return KindMacro
+	case only.isModifier():
+		return KindModifier
+	}
+	return KindPlain
 }

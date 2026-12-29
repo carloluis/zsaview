@@ -5,6 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"fyne.io/fyne/v2/test"
+
+	"zsaview/internal/layout"
+	"zsaview/internal/state"
 )
 
 func TestParseColor(t *testing.T) {
@@ -97,5 +102,38 @@ func TestLoadStyleRejectsBadFiles(t *testing.T) {
 	}
 	if _, err := LoadStyle("/does/not/exist.json"); err == nil {
 		t.Error("missing file should fail")
+	}
+}
+
+func TestKeyTypeColors(t *testing.T) {
+	test.NewApp()
+	on, _ := Preset("dark")
+	off := on
+	off.KeyTypes = false
+	dual := state.KeyView{Kind: layout.KindDual}
+	for _, tc := range []struct {
+		name string
+		key  state.KeyView
+		want Color
+		off  Color // with key_types false
+	}{
+		{"plain", state.KeyView{}, on.Key, on.Key},
+		{"modifier", state.KeyView{Kind: layout.KindModifier}, on.KeyModifier, on.Key},
+		{"dual", dual, on.KeyDual, on.Key},
+		{"macro", state.KeyView{Kind: layout.KindMacro}, on.KeyMacro, on.Key},
+		{"layer key", state.KeyView{Kind: dual.Kind, LayerSwitch: true}, on.KeyLayer, on.KeyLayer},
+		{"transparent", state.KeyView{Kind: dual.Kind, Transparent: true}, on.Key, on.Key},
+		{"held", state.KeyView{Kind: dual.Kind, Pressed: true}, on.KeyPressed, on.KeyPressed},
+	} {
+		for _, c := range []struct {
+			st   *Style
+			want Color
+		}{{&on, tc.want}, {&off, tc.off}} {
+			k := newKeyCap(c.st)
+			k.set(tc.key, nil, 0, "")
+			if k.bg.FillColor != c.want.NRGBA {
+				t.Errorf("%s, key_types %v: got %v, want %v", tc.name, c.st.KeyTypes, k.bg.FillColor, c.want)
+			}
+		}
 	}
 }

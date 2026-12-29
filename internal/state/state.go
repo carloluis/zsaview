@@ -49,25 +49,26 @@ type LayerInfo struct {
 
 // KeyView is a key as it currently behaves on a given layer.
 type KeyView struct {
-	Index       int     `json:"index"`
-	Name        string  `json:"name"` // matrix label, kNN
-	Row         int     `json:"row"`
-	Col         int     `json:"col"`
-	X           float64 `json:"x"`
-	Y           float64 `json:"y"`
-	Tap         string  `json:"tap"`
-	CustomLabel bool    `json:"-"` // Tap was written by the user in Oryx
-	Hold        string  `json:"hold,omitempty"`
-	DoubleTap   string  `json:"double_tap,omitempty"`
-	TapHold     string  `json:"tap_hold,omitempty"`
-	Code        string  `json:"code,omitempty"`
-	FromLayer   int     `json:"from_layer"` // differs from the viewed layer for transparent keys
-	Transparent bool    `json:"transparent,omitempty"`
-	LayerSwitch bool    `json:"layer_switch,omitempty"`
-	Color       string  `json:"color,omitempty"`
-	Pressed     bool    `json:"pressed"`
-	Presses     int     `json:"presses"`       // since zsaview started
-	Total       int     `json:"total_presses"` // including the heatmap files
+	Index       int         `json:"index"`
+	Name        string      `json:"name"` // matrix label, kNN
+	Row         int         `json:"row"`
+	Col         int         `json:"col"`
+	X           float64     `json:"x"`
+	Y           float64     `json:"y"`
+	Tap         string      `json:"tap"`
+	CustomLabel bool        `json:"-"` // Tap was written by the user in Oryx
+	Hold        string      `json:"hold,omitempty"`
+	DoubleTap   string      `json:"double_tap,omitempty"`
+	TapHold     string      `json:"tap_hold,omitempty"`
+	Code        string      `json:"code,omitempty"`
+	FromLayer   int         `json:"from_layer"` // differs from the viewed layer for transparent keys
+	Transparent bool        `json:"transparent,omitempty"`
+	LayerSwitch bool        `json:"layer_switch,omitempty"`
+	Kind        layout.Kind `json:"-"`
+	Color       string      `json:"color,omitempty"`
+	Pressed     bool        `json:"pressed"`
+	Presses     int         `json:"presses"`       // since zsaview started
+	Total       int         `json:"total_presses"` // including the heatmap files
 }
 
 type Stats struct {
@@ -421,6 +422,7 @@ func (s *Store) keyView(n, idx int) KeyView {
 			kv.Code = k.Tap.Code
 		}
 		kv.LayerSwitch = k.Tap.IsLayerSwitch() || k.Hold.IsLayerSwitch()
+		kv.Kind = k.Kind()
 		kv.Color = k.GlowColor
 		break
 	}

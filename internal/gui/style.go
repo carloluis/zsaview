@@ -71,10 +71,12 @@ type Style struct {
 	KeyPressed  Color `json:"key_pressed"`  // fill of held keys
 	TextPressed Color `json:"text_pressed"` // labels on held keys
 
-	KeyTypes    bool  `json:"key_types"`    // use the next three
+	KeyTypes    bool  `json:"key_types"`    // use the next five
 	KeyModifier Color `json:"key_modifier"` // fill of modifiers
 	KeyDual     Color `json:"key_dual"`     // fill of keys that do more than one thing
 	KeyMacro    Color `json:"key_macro"`    // fill of macros
+	KeyLighting Color `json:"key_lighting"` // fill of keys that control the RGB lights
+	KeyCustom   Color `json:"key_custom"`   // fill of other keys with a label written in Oryx
 
 	Heat Color `json:"heat"` // heatmap color of the most used key
 
@@ -96,6 +98,7 @@ var presets = map[string]Style{
 	"dark": {
 		Background: hex(0x1b1d22), Text: hex(0xeceff4), TextDim: hex(0x6c727d), HoldText: hex(0x9aa5b1),
 		KeyTypes: true, KeyModifier: hex(0x2f5a22), KeyDual: hex(0x1e3a78), KeyMacro: hex(0x5c4490),
+		KeyLighting: hex(0x6b5c1e), KeyCustom: hex(0x6b3d18),
 		Key: hex(0x2c3038), KeyLayer: hex(0x2f4058), KeyPressed: hex(0xf5a623), TextPressed: hex(0x1b1d22), Heat: hex(0xd6453d),
 		KeyRadius: 0.14, KeyGap: 0.06, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
 		LayerPalette: []Color{hex(0x5e81ac), hex(0xa3be8c), hex(0xebcb8b), hex(0xd08770),
@@ -104,6 +107,7 @@ var presets = map[string]Style{
 	"light": {
 		Background: hex(0xf4f5f7), Text: hex(0x1f2328), TextDim: hex(0xa0a6ad), HoldText: hex(0x5b636b),
 		KeyTypes: true, KeyModifier: hex(0xd2edc9), KeyDual: hex(0xc6d5fb), KeyMacro: hex(0xe4d6fa),
+		KeyLighting: hex(0xf6ecb4), KeyCustom: hex(0xfbdcc0),
 		Key: hex(0xffffff), KeyLayer: hex(0xdbe7f7), KeyPressed: hex(0x2f81f7), TextPressed: hex(0xffffff), Heat: hex(0xd6453d),
 		KeyBorder: hex(0xd0d4d9), KeyPressedBorder: hex(0x1f6feb), KeyBorderWidth: 1,
 		KeyRadius: 0.14, KeyGap: 0.07, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
@@ -113,6 +117,7 @@ var presets = map[string]Style{
 	"nord": {
 		Background: hex(0x2e3440), Text: hex(0xeceff4), TextDim: hex(0x616e88), HoldText: hex(0x81a1c1),
 		KeyTypes: true, KeyModifier: hex(0x465c40), KeyDual: hex(0x35496f), KeyMacro: hex(0x5b4766),
+		KeyLighting: hex(0x655a34), KeyCustom: hex(0x6e4b3d),
 		Key: hex(0x3b4252), KeyLayer: hex(0x434c5e), KeyPressed: hex(0x88c0d0), TextPressed: hex(0x2e3440), Heat: hex(0xbf616a),
 		KeyBorder: hex(0x4c566a), KeyPressedBorder: hex(0x8fbcbb), KeyBorderWidth: 1,
 		KeyRadius: 0.2, KeyGap: 0.08, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
@@ -122,6 +127,7 @@ var presets = map[string]Style{
 	"contrast": {
 		Background: hex(0x000000), Text: hex(0xffffff), TextDim: hex(0x8a8a8a), HoldText: hex(0xffd60a),
 		KeyTypes: true, KeyModifier: hex(0x0c4a12), KeyDual: hex(0x0036a0), KeyMacro: hex(0x4b1378),
+		KeyLighting: hex(0x5c4d00), KeyCustom: hex(0x7a3500),
 		Key: hex(0x000000), KeyLayer: hex(0x001d4a), KeyPressed: hex(0xffd60a), TextPressed: hex(0x000000), Heat: hex(0xff3b30),
 		KeyBorder: hex(0xffffff), KeyPressedBorder: hex(0xffd60a), KeyBorderWidth: 2,
 		KeyRadius: 0.06, KeyGap: 0.08, TapSize: 0.34, HoldSize: 0.19, BoldTap: true,

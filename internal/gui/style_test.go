@@ -121,6 +121,8 @@ func TestKeyTypeColors(t *testing.T) {
 		{"modifier", state.KeyView{Kind: layout.KindModifier}, on.KeyModifier, on.Key},
 		{"dual", dual, on.KeyDual, on.Key},
 		{"macro", state.KeyView{Kind: layout.KindMacro}, on.KeyMacro, on.Key},
+		{"lighting", state.KeyView{Kind: layout.KindLighting}, on.KeyLighting, on.Key},
+		{"custom", state.KeyView{Kind: layout.KindCustom}, on.KeyCustom, on.Key},
 		{"layer key", state.KeyView{Kind: dual.Kind, LayerSwitch: true}, on.KeyLayer, on.KeyLayer},
 		{"transparent", state.KeyView{Kind: dual.Kind, Transparent: true}, on.Key, on.Key},
 		{"held", state.KeyView{Kind: dual.Kind, Pressed: true}, on.KeyPressed, on.KeyPressed},

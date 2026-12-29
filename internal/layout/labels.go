@@ -149,6 +149,10 @@ func (a *Action) isModifier() bool {
 	}
 }
 
+func (a *Action) isLighting() bool {
+	return strings.HasPrefix(a.Code, "RGB") || a.Code == "TOGGLE_LAYER_COLOR"
+}
+
 // Label renders an action; layerTitle resolves layer numbers to names.
 func (a *Action) Label(layerTitle func(int) string) string {
 	if a == nil {
@@ -189,6 +193,8 @@ const (
 	KindModifier Kind = "modifier"
 	KindDual     Kind = "dual" // does more than one thing, e.g. when held or tapped twice
 	KindMacro    Kind = "macro"
+	KindLighting Kind = "lighting" // the keyboard's own RGB lights
+	KindCustom   Kind = "custom"   // none of the above, with a label written in Oryx
 )
 
 func (k *Key) Kind() Kind {
@@ -203,12 +209,14 @@ func (k *Key) Kind() Kind {
 		only = a
 	}
 	switch {
-	case only == nil:
-		return KindPlain
-	case only.isMacro():
+	case only != nil && only.isMacro():
 		return KindMacro
-	case only.isModifier():
+	case only != nil && only.isModifier():
 		return KindModifier
+	case only != nil && only.isLighting():
+		return KindLighting
+	case k.CustomLabel != "":
+		return KindCustom
 	}
 	return KindPlain
 }

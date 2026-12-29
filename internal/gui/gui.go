@@ -775,6 +775,10 @@ func (k *keyCap) set(v state.KeyView, icons iconSet, heat float64, heatStyle str
 			bg = st.KeyDual
 		case layout.KindMacro:
 			bg = st.KeyMacro
+		case layout.KindLighting:
+			bg = st.KeyLighting
+		case layout.KindCustom:
+			bg = st.KeyCustom
 		}
 	}
 	if v.LayerSwitch {

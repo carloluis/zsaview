@@ -278,8 +278,8 @@ zsaview set-theme my-theme.json         # apply or reload on the running instanc
 | `background` | window background; in overlay mode, the backdrop behind the keys (opacity is multiplied by `--overlay-bg`) |
 | `text`, `text_dim`, `hold_text` | tap labels and layer name; transparent keys and subtitles; hold labels |
 | `key`, `key_layer`, `key_pressed`, `text_pressed` | key fill; layer-switch key fill; held key fill; labels on held keys |
-| `key_modifier`, `key_dual`, `key_macro` | fill by [type of key](#key-colours): modifiers; keys that do more than one thing; macros |
-| `key_types` | use the three colours above (default `true`); `false` fills those keys with `key` |
+| `key_modifier`, `key_dual`, `key_macro`, `key_lighting`, `key_custom` | fill by [type of key](#key-colours): modifiers; keys that do more than one thing; macros; RGB lighting; custom labels |
+| `key_types` | use the five colours above (default `true`); `false` fills those keys with `key` |
 | `heat` | heatmap colour of the most used key |
 | `key_border`, `key_pressed_border`, `key_border_width` | key outline colours and width in pixels (`0` = no border) |
 | `key_radius`, `key_gap` | corner radius (0–0.5 of key size) and gap between keys (0–0.4 of a key unit) |
@@ -299,10 +299,15 @@ Keys are coloured by type, like "Color keys by type" in ZSA's Keymapp:
 | modifier | Shift, Ctrl, Opt, Cmd, Meh, Hyper and one-shot modifiers, on their own |
 | dual | keys with a second function when held or tapped twice |
 | macro | macros without a second function |
+| lighting | keys that control the keyboard's RGB lights (not screen brightness) |
+| custom | other keys with a custom label set in Oryx |
 
-Keys that switch layers always use `key_layer`, also when they do something else on tap. Transparent keys and
-combinations such as `Cmd+C` aren't coloured by type. To turn the colours off, use a theme such as
-`{ "extends": "dark", "key_types": false }`.
+A key with a custom label that is also of another type gets that type's colour. Keys that switch layers always use
+`key_layer`, also when they do something else on tap. Transparent keys aren't coloured by type, nor are
+combinations such as `Cmd+C` without a custom label.
+
+To turn the colours off, use a theme such as `{ "extends": "dark", "key_types": false }`. To turn off one of them,
+set it to the same colour as `key`.
 
 ## Configuration file
 

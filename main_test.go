@@ -217,6 +217,43 @@ func TestBadSavedChangesDoNotStopTheApp(t *testing.T) {
 	}
 }
 
+func TestKeyIconSettings(t *testing.T) {
+	for _, tc := range []struct {
+		config  string
+		args    []string
+		enabled bool
+		space   string
+	}{
+		{`{}`, nil, true, ""},
+		{`{"key-icons": false}`, nil, false, ""},
+		{`{"key-icons": false}`, []string{"--key-icons"}, true, ""},
+		{`{"key-icons": {"Space": "␣"}}`, nil, true, "␣"},
+		{`{"key-icons": {"Space": "␣"}}`, []string{"--key-icons=false"}, false, "␣"},
+	} {
+		got := load(t, writeConfig(t, tc.config), tc.args...).gui.KeyIcons
+		if got.Enabled != tc.enabled || got.Custom["Space"] != tc.space {
+			t.Errorf("%s %v: got %+v", tc.config, tc.args, got)
+		}
+	}
+	// Switched off and on again in the menu bar.
+	cfgPath := writeConfig(t, `{"key-icons": {"Space": "␣"}}`)
+	for _, on := range []bool{false, true} {
+		if err := config.Save(config.SavedPath(cfgPath), map[string]any{"key-icons": on}); err != nil {
+			t.Fatal(err)
+		}
+		if got := load(t, cfgPath).gui.KeyIcons; got.Enabled != on || got.Custom["Space"] != "␣" {
+			t.Errorf("saved %v: got %+v", on, got)
+		}
+	}
+	cfg, err := config.Load(writeConfig(t, `{"key-icons": {"Space": 1}}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSettings(nil, cfg, &config.File{}); err == nil {
+		t.Error("an icon that is not a string was accepted")
+	}
+}
+
 func TestHeatmapSettings(t *testing.T) {
 	cfgPath := writeConfig(t, `{"heatmap": ["mine.json", "/old.json"], "heatmap-enable": true}`)
 	s := load(t, cfgPath)

@@ -141,7 +141,8 @@ func (t *tray) menuItems(snap state.Snapshot) []*fyne.MenuItem {
 			t.v.store.SetPrivate(!snap.Private)
 			return nil
 		}),
-		t.heatmapMenu())
+		t.heatmapMenu(),
+		t.item("Key icons", t.v.opts.KeyIcons.Enabled, func() error { return t.handle("key-icons", "") }))
 
 	var themes []*fyne.MenuItem
 	for _, n := range ThemeNames() {

@@ -56,6 +56,7 @@ type KeyView struct {
 	X           float64 `json:"x"`
 	Y           float64 `json:"y"`
 	Tap         string  `json:"tap"`
+	CustomLabel bool    `json:"-"` // Tap was written by the user in Oryx
 	Hold        string  `json:"hold,omitempty"`
 	DoubleTap   string  `json:"double_tap,omitempty"`
 	TapHold     string  `json:"tap_hold,omitempty"`
@@ -411,7 +412,7 @@ func (s *Store) keyView(n, idx int) KeyView {
 		kv.FromLayer = ln
 		kv.Tap = k.Tap.Label(title)
 		if k.CustomLabel != "" {
-			kv.Tap = k.CustomLabel
+			kv.Tap, kv.CustomLabel = k.CustomLabel, true
 		}
 		kv.Hold = k.Hold.Label(title)
 		kv.DoubleTap = k.DoubleTap.Label(title)

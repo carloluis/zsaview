@@ -52,6 +52,7 @@ type Options struct {
 	Overlay     OverlayOptions
 	Style       Style
 	Font        Font
+	KeyIcons    KeyIcons
 	SplitGap    float64 // key units between the halves; keyboard.DefaultSplitGap is the physical layout
 	ThemeName   string  // preset name or file the Style came from; "" if inline
 	Heatmap     HeatmapOptions
@@ -59,7 +60,7 @@ type Options struct {
 	// Control, if set, receives a handler for UI actions requested over the
 	// CLI: show, hide, toggle, quit, mode (arg: see parseMode), theme (arg: preset name or file), font
 	// (arg: family name or file), gap (arg: split gap in key units), heatmap
-	// (arg: see HeatmapOptions.Update), reset.
+	// (arg: see HeatmapOptions.Update), key-icons (switches them on or off), reset.
 	Control func(handler func(action, arg string) error)
 	// Save, if set, keeps live changes for the next start. Keys are `run`
 	// flag names.
@@ -236,6 +237,7 @@ func Run(store *state.Store, opts Options) {
 	setLook := func(s Style, name string, f Font) {
 		curTheme, curFont = name, f
 		setAppTheme(s, v.opts.Overlay.Enabled)
+		v.setFont(f)
 		v.setStyle(s) // also re-measures the labels
 	}
 	save := func(changes map[string]any) {
@@ -275,7 +277,7 @@ func Run(store *state.Store, opts Options) {
 		} else if err := setOverlay(o.Overlay); err != nil {
 			return err
 		}
-		v.opts.Heatmap = o.Heatmap
+		v.opts.Heatmap, v.opts.KeyIcons = o.Heatmap, o.KeyIcons
 		setLook(o.Style, o.ThemeName, o.Font)
 		setGap(o.SplitGap)
 		return nil
@@ -329,13 +331,17 @@ func Run(store *state.Store, opts Options) {
 				v.refresh()
 				save(changes)
 			}
+		case "key-icons":
+			on := !v.opts.KeyIcons.Enabled
+			v.showKeyIcons(on)
+			save(map[string]any{"key-icons": on})
 		case "reset":
 			err = reset()
 		case "quit":
 			// Let the CLI reply go out before the app exits.
 			time.AfterFunc(100*time.Millisecond, func() { fyne.Do(a.Quit) })
 		default:
-			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, mode, theme, font, overlay, gap, heatmap, reset, quit)", action)
+			err = fmt.Errorf("unknown ui action %q (show, hide, toggle, mode, theme, font, overlay, gap, heatmap, key-icons, reset, quit)", action)
 		}
 		if tr != nil {
 			tr.v = v
@@ -451,6 +457,7 @@ type view struct {
 	bg        *canvas.Rectangle
 	board     *fyne.Container
 	geo       *keyboard.Geometry // the store's geometry with the split gap applied
+	icons     iconSet
 }
 
 // Smallest key unit a normal window can be shrunk to.
@@ -459,6 +466,7 @@ const windowMinUnit = 24
 func newView(store *state.Store, opts Options) *view {
 	st := opts.Style
 	v := &view{store: store, opts: opts, preview: -1, st: &st}
+	v.setFont(opts.Font)
 	v.geo = store.Geometry().WithSplitGap(opts.SplitGap)
 	objs := make([]fyne.CanvasObject, len(v.geo.Keys))
 	for i := range v.geo.Keys {
@@ -545,6 +553,18 @@ func (v *view) setSplitGap(gap float64) {
 // keyUnit is the current on-screen size of one key unit.
 func (v *view) keyUnit() float32 { return fitUnit(v.geo, v.board.Size()) }
 
+// setFont picks the icons to use with f. The app theme sets the font itself.
+func (v *view) setFont(f Font) {
+	v.opts.Font = f
+	v.icons = v.opts.KeyIcons.resolve(f)
+}
+
+func (v *view) showKeyIcons(on bool) {
+	v.opts.KeyIcons.Enabled = on
+	v.setFont(v.opts.Font)
+	v.refresh()
+}
+
 // setStyle switches the theme of a live view.
 func (v *view) setStyle(s Style) {
 	*v.st = s
@@ -593,7 +613,7 @@ func (v *view) refresh() {
 	}
 	heat := heatLevels(v.opts.Heatmap.Scale, totals)
 	for i, k := range keys {
-		v.caps[i].set(k, heat[i], v.opts.Heatmap.Style)
+		v.caps[i].set(k, v.icons, heat[i], v.opts.Heatmap.Style)
 	}
 
 	name := shown.Title
@@ -721,7 +741,10 @@ type keyCap struct {
 	bar       *canvas.Rectangle // heatmap bar
 	barLevel  float64           // its length, 0 to 1
 	tap, hold *canvas.Text
-	holdLabel string // untruncated hold text
+	// Untruncated texts.
+	tapLabel, holdLabel string
+	// Horizontal offsets that center icons, as a fraction of the text size.
+	tapShift, holdShift float32
 }
 
 func newKeyCap(st *Style) *keyCap {
@@ -740,7 +763,7 @@ func newKeyCap(st *Style) *keyCap {
 }
 
 // set updates the key. heat, from 0 to 1, is drawn in the given heatmap style.
-func (k *keyCap) set(v state.KeyView, heat float64, heatStyle string) {
+func (k *keyCap) set(v state.KeyView, icons iconSet, heat float64, heatStyle string) {
 	st := k.st
 	bg, fg, hold, border := st.Key, st.Text, st.HoldText, st.KeyBorder
 	if v.LayerSwitch {
@@ -768,9 +791,11 @@ func (k *keyCap) set(v state.KeyView, heat float64, heatStyle string) {
 	k.bg.FillColor = bg.NRGBA
 	k.bg.StrokeColor = border.NRGBA
 	k.bg.StrokeWidth = st.KeyBorderWidth
-	k.tap.Text, k.tap.Color = v.Tap, fg.NRGBA
+	tapIcon, holdIcon := icons.labels(v)
+	k.tapShift, k.holdShift = tapIcon.shift, holdIcon.shift
+	k.tapLabel, k.tap.Color = tapIcon.text, fg.NRGBA
 	k.tap.TextStyle.Bold = st.BoldTap
-	k.holdLabel, k.hold.Color = v.Hold, hold.NRGBA
+	k.holdLabel, k.hold.Color = holdIcon.text, hold.NRGBA
 	k.Refresh()
 }
 
@@ -808,19 +833,22 @@ func (r *keyCapRenderer) Layout(s fyne.Size) {
 	k.bar.Move(fyne.NewPos(s.Width*0.12, s.Height*0.94-thick))
 
 	maxW := s.Width * 0.88
+	overhang := s.Width * 1.05 // slightly into the key gap still reads fine
+	k.tap.Text = k.tapLabel
 	fitText(k.tap, s.Height*k.st.TapSize, maxW)
+	truncate(k.tap, overhang)
 	k.hold.Text = k.holdLabel
 	fitText(k.hold, s.Height*k.st.HoldSize, maxW)
-	truncate(k.hold, s.Width*1.05) // a slight overhang into the key gap still reads fine
+	truncate(k.hold, overhang)
 	tapH := fyne.MeasureText("M", k.tap.TextSize, k.tap.TextStyle).Height
 	holdH := fyne.MeasureText("M", k.hold.TextSize, k.hold.TextStyle).Height
 	tapY := (s.Height - tapH) / 2
 	if k.hold.Text != "" {
 		tapY = (s.Height-tapH-holdH)/2 - s.Height*0.02
 	}
-	k.tap.Move(fyne.NewPos(0, tapY))
+	k.tap.Move(fyne.NewPos(k.tapShift*k.tap.TextSize, tapY))
 	k.tap.Resize(fyne.NewSize(s.Width, tapH))
-	k.hold.Move(fyne.NewPos(0, tapY+tapH))
+	k.hold.Move(fyne.NewPos(k.holdShift*k.hold.TextSize, tapY+tapH))
 	k.hold.Resize(fyne.NewSize(s.Width, holdH))
 }
 

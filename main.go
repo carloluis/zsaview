@@ -38,6 +38,8 @@ Run the app:
       --theme NAME|FILE           theme preset (dark, light, nord, contrast) or JSON theme file
       --font NAME|FILE            label font: installed family name (e.g. Menlo) or a
                                   .ttf/.otf/.ttc file (default: built-in)
+      --key-icons=false           show key names (Space, Shift, ...) instead of icons. The icons need a
+                                  Nerd Font; "key-icons" in the config file can set other icons
       --split-gap N               space between the halves in key widths 0-8 (default 4);
                                   smaller values make the window narrower
       --overlay                   HUD mode: borderless, translucent, click-through, above all
@@ -171,6 +173,7 @@ type runFlags struct {
 	swatch, layerColors, themeArg, pos *string
 	font                               *string
 	splitGap                           *float64
+	keyIcons                           *bool
 	heatmap                            *string
 	heatView                           gui.HeatmapOptions
 }
@@ -194,6 +197,7 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	r.layerColors = fs.String("layer-colors", "", "")
 	r.themeArg = fs.String("theme", "dark", "")
 	r.font = fs.String("font", "", "")
+	r.keyIcons = fs.Bool("key-icons", true, "")
 	r.splitGap = fs.Float64("split-gap", keyboard.DefaultSplitGap, "")
 	r.heatmap = fs.String("heatmap", heatmap.DefaultPath(), "")
 	fs.BoolVar(&opts.HeatmapRecord, "heatmap-enable", false, "")
@@ -228,6 +232,10 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	var skip []string
 	if hasInlineTheme {
 		skip = append(skip, "theme")
+	}
+	customIcons, hasCustomIcons := cfg.Object("key-icons")
+	if hasCustomIcons {
+		skip = append(skip, "key-icons") // the flag stays on
 	}
 	if os.Getenv("ZSAVIEW_SOCKET") != "" {
 		skip = append(skip, "socket")
@@ -277,6 +285,12 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	icons := gui.KeyIcons{Enabled: *r.keyIcons}
+	if hasCustomIcons {
+		if icons.Custom, err = gui.ParseKeyIcons(customIcons); err != nil {
+			return nil, fmt.Errorf("config %s: \"key-icons\": %w", cfg.Path, err)
+		}
+	}
 	var labelFont gui.Font
 	if !*r.headless {
 		if labelFont, err = gui.LoadFont(*r.font); err != nil {
@@ -286,7 +300,7 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	return &settings{app: r.opts, headless: *r.headless,
 		gui: gui.Options{OnTop: *r.onTop, Socket: r.opts.Socket, Swatch: *r.swatch, LayerColors: colors,
 			Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, SplitGap: *r.splitGap,
-			Font: labelFont, Heatmap: r.heatView}}, nil
+			Font: labelFont, KeyIcons: icons, Heatmap: r.heatView}}, nil
 }
 
 // loadWithSaved is loadSettings with the changes saved at savedPath. If they no

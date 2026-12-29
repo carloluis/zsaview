@@ -20,7 +20,10 @@ import (
 
 // Font is the typeface of the key labels and headers; the zero value keeps
 // Fyne's built-in one.
-type Font struct{ regular, bold fyne.Resource }
+type Font struct {
+	regular, bold fyne.Resource
+	faces         []*font.Face // the parsed regular and bold
+}
 
 // IsFontFile reports whether a font setting names a file rather than a family.
 func IsFontFile(s string) bool {
@@ -39,11 +42,11 @@ func LoadFont(nameOrPath string) (Font, error) {
 	case nameOrPath == "" || nameOrPath == "default":
 		return Font{}, nil
 	case IsFontFile(nameOrPath):
-		r, err := loadFace(nameOrPath, 0)
+		r, face, err := loadFace(nameOrPath, 0)
 		if err != nil {
 			return Font{}, fmt.Errorf("font: %w", err)
 		}
-		return Font{regular: r, bold: r}, nil
+		return Font{regular: r, bold: r, faces: []*font.Face{face}}, nil
 	}
 
 	all, err := fontscan.SystemFonts(log.New(io.Discard, "", 0), "")
@@ -55,14 +58,16 @@ func LoadFont(nameOrPath string) (Font, error) {
 		return Font{}, fmt.Errorf("font %q is neither an installed font family nor a .ttf/.otf/.ttc file", nameOrPath)
 	}
 	var f Font
-	if f.regular, err = loadFace(regular.File, int(regular.Index)); err != nil {
+	var face *font.Face
+	if f.regular, face, err = loadFace(regular.File, int(regular.Index)); err != nil {
 		return Font{}, fmt.Errorf("font %q: %w", nameOrPath, err)
 	}
-	f.bold = f.regular
+	f.bold, f.faces = f.regular, []*font.Face{face}
 	if bold != regular {
-		if f.bold, err = loadFace(bold.File, int(bold.Index)); err != nil {
+		if f.bold, face, err = loadFace(bold.File, int(bold.Index)); err != nil {
 			return Font{}, fmt.Errorf("font %q: %w", nameOrPath, err)
 		}
+		f.faces = append(f.faces, face)
 	}
 	return f, nil
 }
@@ -108,18 +113,19 @@ func pickFaces(all []fontscan.Footprint, family string) (regular, bold fontscan.
 	return regular, bold, ok
 }
 
-func loadFace(path string, index int) (fyne.Resource, error) {
+func loadFace(path string, index int) (fyne.Resource, *font.Face, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if b, err = extractFace(b, index); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if _, err := font.ParseTTF(bytes.NewReader(b)); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	face, err := font.ParseTTF(bytes.NewReader(b))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return fyne.NewStaticResource(filepath.Base(path), b), nil
+	return fyne.NewStaticResource(filepath.Base(path), b), face, nil
 }
 
 // extractFace returns face i of a font collection as a standalone font, since

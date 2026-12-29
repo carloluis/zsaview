@@ -92,20 +92,26 @@ func TestOverlaySizeNarrowsWithSplitGap(t *testing.T) {
 	}
 }
 
-func TestHoldLabelTruncatesOnSmallKeys(t *testing.T) {
+func TestLabelsTruncateOnSmallKeys(t *testing.T) {
 	test.NewApp()
 	st, _ := Preset("dark")
 	k := newKeyCap(&st)
-	k.set(state.KeyView{Tap: "Space", Hold: "MO Sym+Num"}, 0, "")
+	k.set(state.KeyView{Tap: "Mission control", Hold: "MO Sym+Num"}, nil, 0, "")
 	r := test.WidgetRenderer(k)
 
 	r.Layout(fyne.NewSquareSize(20))
 	if !strings.HasSuffix(k.hold.Text, "…") {
 		t.Fatalf("want truncated hold label, got %q", k.hold.Text)
 	}
+	if !strings.HasSuffix(k.tap.Text, "…") {
+		t.Fatalf("want truncated tap label, got %q", k.tap.Text)
+	}
 	r.Layout(fyne.NewSquareSize(80))
 	if k.hold.Text != "MO Sym+Num" {
 		t.Fatalf("larger key should restore the label, got %q", k.hold.Text)
+	}
+	if k.tap.Text != "Mission control" {
+		t.Fatalf("larger key should restore the tap label, got %q", k.tap.Text)
 	}
 }
 

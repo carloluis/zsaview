@@ -47,6 +47,12 @@ func TestActionLabel(t *testing.T) {
 		{`{"code":""}`, ""},
 		{`{"code":"KC_"}`, ""},
 		{`{"code":"OSM"}`, "OSM"},
+		{`{"code":"MAC_MISSION_CONTROL"}`, "Mission control"},
+		{`{"code":"MEH_T"}`, "Meh"},
+		{`{"code":"KC_HYPR"}`, "Hyper"},
+		{`{"code":"KC_LEFT_SHIFT","modifiers":{"leftCtrl":true,"rightAlt":true}}`, "Meh"},
+		{`{"code":"KC_LEFT_GUI","modifiers":{"leftCtrl":true,"leftAlt":true,"leftShift":true}}`, "Hyper"},
+		{`{"code":"KC_LEFT_SHIFT","modifiers":{"leftCtrl":true}}`, "Ctrl+Shift"},
 	}
 	for _, c := range cases {
 		var a Action

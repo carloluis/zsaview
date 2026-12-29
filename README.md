@@ -111,9 +111,10 @@ The colour square before the layer name shows the layer's colour. Configure it w
 ### Menu bar icon
 
 In window and overlay mode, a menu bar (system tray) icon shows the active layer's number on its colour.
-Its menu shows or hides zsaview, switches between window and overlay, turns private mode and the heatmap on,
-switches the theme, sets the split gap, resets saved changes and quits. In overlay mode it also changes
-position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it with `--tray=false`.
+Its menu shows or hides zsaview, switches between window and overlay, turns private mode, the heatmap and
+[key icons](#key-icons) on and off, switches the theme, sets the split gap, resets saved changes and quits.
+In overlay mode it also changes position, scale, backdrop, auto-hide, follow, layer name and colour. Disable it
+with `--tray=false`.
 
 The icon turns grey with a dash while no keyboard is connected. Keyboard and layout errors appear at the top of
 the menu, marked ⚠.
@@ -199,7 +200,7 @@ zsaview set-gap 0        # also in the menu bar icon under "Split gap"
 ```
 
 A running window or overlay resizes with the gap and keeps its key size. In window mode, you can also drag
-the window smaller than the keys' usual size; hold labels that no longer fit are shortened, and the layer
+the window smaller than the keys' usual size; labels that no longer fit are shortened, and the layer
 buttons scroll.
 
 ### Fonts
@@ -217,6 +218,34 @@ zsaview set-font default                    # back to the built-in font
 A family name uses its Regular and Bold faces. A file is used for both, and a `.ttc` file provides its first
 face. Characters the font lacks come from the built-in fonts, and the window's status line stays monospace.
 Label sizes and bold tap labels are theme settings (`tap_size`, `hold_size`, `bold_tap`).
+
+### Key icons
+
+Some keys show an icon instead of their name: Space, Tab, Enter, Bksp, Esc, Shift, Ctrl, Opt, Cmd, Meh (⌃⌥⇧) and
+Hyper (⌃⌥⇧⌘). The icons need a [Nerd Font](https://www.nerdfonts.com) set with `--font`; with other fonts, all keys
+keep their name. `--key-icons=false`, or `"key-icons": false` in the config file, shows names on every key.
+To switch while zsaview runs, use **Key icons** in the menu bar menu; your own icons are kept.
+
+To change icons or add them to other keys, set `key-icons` to an object in the config file:
+
+```jsonc
+{
+  "key-icons": {
+    "Tab": "⇥",
+    "PgUp": "⇞",
+    "Hyper": "✦",
+    "Mission control": "MCtl",   // any text works, e.g. to shorten long names
+    "Esc": ""      // keep the name
+  }
+}
+```
+
+- The names are the `tap` and `hold` labels printed by `zsaview keys`, in upper or lower case. Combinations such as
+  `Cmd+C` work too, but have no icon by default.
+- Keys that aren't listed keep their default icon. `--key-icons=false` on the command line turns all icons off.
+- Your own icons can be any text. Ordinary symbols such as `⇥` work with every font; for a Nerd Font icon that the
+  font lacks, the key keeps its name.
+- Custom labels set in Oryx are never replaced, and commands such as `zsaview keys` always print names.
 
 ### Themes
 
@@ -266,8 +295,8 @@ At startup zsaview reads `~/.config/zsaview/config.json`, or `$XDG_CONFIG_HOME/z
 ignored, but a missing `--config` file is an error.
 
 The keys are the `run` flag names without dashes. Values are strings, numbers or booleans, and `heatmap` also
-takes a list. Durations are strings such as `"3s"`. The file is JSON with comments: `//` and `/* */` comments
-and trailing commas are allowed.
+takes a list. `theme` and `key-icons` can also be objects. Durations are strings such as `"3s"`. The file is JSON
+with comments: `//` and `/* */` comments and trailing commas are allowed.
 
 ```jsonc
 {

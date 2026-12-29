@@ -29,6 +29,7 @@ var names = map[string]string{
 	"RGB_HUI": "Hue+", "RGB_HUD": "Hue-", "RGB_SAI": "Sat+", "RGB_SAD": "Sat-",
 	"RGB_SPI": "Speed+", "RGB_SPD": "Speed-", "RGB_SLD": "RGB Static",
 	"TOGGLE_LAYER_COLOR": "LayerClr",
+	"MEH":                "Meh", "MEH_T": "Meh", "HYPR": "Hyper", "HYPR_T": "Hyper", "ALL_T": "Hyper",
 }
 
 func modNames() (alt, gui string) {
@@ -62,7 +63,7 @@ func CodeLabel(code string) string {
 	if len(c) == 1 || (len(c) <= 3 && c[0] == 'F' && c != "F") {
 		return c // letters, digits, F-keys
 	}
-	c = strings.TrimPrefix(c, "MS_")
+	c = strings.TrimPrefix(strings.TrimPrefix(c, "MS_"), "MAC_")
 	c = strings.ToLower(strings.ReplaceAll(c, "_", " "))
 	if c == "" {
 		return ""
@@ -94,6 +95,35 @@ func (m *Modifiers) prefix() string {
 	return strings.Join(p, "+") + "+"
 }
 
+// combo names an action that only holds modifiers: Meh is Ctrl+Shift+Alt, and
+// Hyper adds GUI. It returns "" for anything else.
+func (a *Action) combo() string {
+	if a.Modifiers == nil {
+		return ""
+	}
+	m := *a.Modifiers
+	switch strings.TrimPrefix(a.Code, "KC_") {
+	case "LEFT_CTRL", "LCTL", "RIGHT_CTRL", "RCTL":
+		m.LeftCtrl = true
+	case "LEFT_SHIFT", "LSFT", "RIGHT_SHIFT", "RSFT":
+		m.LeftShift = true
+	case "LEFT_ALT", "LALT", "RIGHT_ALT", "RALT":
+		m.LeftAlt = true
+	case "LEFT_GUI", "LGUI", "RIGHT_GUI", "RGUI":
+		m.LeftGui = true
+	default:
+		return ""
+	}
+	meh := (m.LeftCtrl || m.RightCtrl) && (m.LeftShift || m.RightShift) && (m.LeftAlt || m.RightAlt)
+	switch {
+	case meh && (m.LeftGui || m.RightGui):
+		return "Hyper"
+	case meh:
+		return "Meh"
+	}
+	return ""
+}
+
 var layerCodes = map[string]bool{"MO": true, "TO": true, "TG": true, "TT": true, "OSL": true, "DF": true, "LT": true, "LM": true}
 
 // IsLayerSwitch reports whether the action changes layers.
@@ -118,6 +148,9 @@ func (a *Action) Label(layerTitle func(int) string) string {
 	}
 	if a.Code == "OSM" {
 		return strings.TrimSpace("OSM " + CodeLabel(a.Modifier))
+	}
+	if c := a.combo(); c != "" {
+		return c
 	}
 	return a.Modifiers.prefix() + CodeLabel(a.Code)
 }

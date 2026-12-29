@@ -767,7 +767,9 @@ func newKeyCap(st *Style) *keyCap {
 func (k *keyCap) set(v state.KeyView, icons iconSet, heat float64, heatStyle string) {
 	st := k.st
 	bg, fg, hold, border := st.Key, st.Text, st.HoldText, st.KeyBorder
-	if st.KeyTypes && !v.Transparent {
+	if v.LayerSwitch && (!st.KeyTypes || v.Kind != layout.KindDual) {
+		bg = st.KeyLayer
+	} else if st.KeyTypes && !v.Transparent {
 		switch v.Kind {
 		case layout.KindModifier:
 			bg = st.KeyModifier
@@ -780,9 +782,6 @@ func (k *keyCap) set(v state.KeyView, icons iconSet, heat float64, heatStyle str
 		case layout.KindCustom:
 			bg = st.KeyCustom
 		}
-	}
-	if v.LayerSwitch {
-		bg = st.KeyLayer
 	}
 	if v.Transparent {
 		fg = st.TextDim

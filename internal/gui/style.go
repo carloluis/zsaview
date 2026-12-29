@@ -67,7 +67,7 @@ type Style struct {
 	HoldText   Color `json:"hold_text"`  // hold labels
 
 	Key         Color `json:"key"`          // key fill
-	KeyLayer    Color `json:"key_layer"`    // fill of layer-switch keys
+	KeyLayer    Color `json:"key_layer"`    // fill of layer-switch keys; with key_types, only those that do nothing else
 	KeyPressed  Color `json:"key_pressed"`  // fill of held keys
 	TextPressed Color `json:"text_pressed"` // labels on held keys
 

@@ -297,17 +297,16 @@ Keys are coloured by type, like "Color keys by type" in ZSA's Keymapp:
 | Type | Keys |
 |---|---|
 | modifier | Shift, Ctrl, Opt, Cmd, Meh, Hyper and one-shot modifiers, on their own |
-| dual | keys with a second function when held or tapped twice |
+| dual | keys with a second function when held or tapped twice, including switching layers |
 | macro | macros without a second function |
 | lighting | keys that control the keyboard's RGB lights (not screen brightness) |
 | custom | other keys with a custom label set in Oryx |
 
-A key with a custom label that is also of another type gets that type's colour. Keys that switch layers always use
-`key_layer`, also when they do something else on tap. Transparent keys aren't coloured by type, nor are
-combinations such as `Cmd+C` without a custom label.
+A key with a custom label that is also of another type gets that type's colour. Keys that only switch layers use
+`key_layer`. Transparent keys aren't coloured by type, nor are combinations such as `Cmd+C` without a custom label.
 
-To turn the colours off, use a theme such as `{ "extends": "dark", "key_types": false }`. To turn off one of them,
-set it to the same colour as `key`.
+To turn the colours off, use a theme such as `{ "extends": "dark", "key_types": false }`; all keys that switch
+layers then use `key_layer`. To turn off one of them, set it to the same colour as `key`.
 
 ## Configuration file
 

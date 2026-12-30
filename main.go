@@ -40,6 +40,8 @@ Run the app:
                                   .ttf/.otf/.ttc file (default: built-in)
       --key-icons=false           show key names (Space, Shift, ...) instead of icons. The icons need a
                                   Nerd Font; "key-icons" in the config file can set other icons
+      --hold-size F               height of the hold and double-tap labels, 0.05-0.4 of the key size
+                                  (default: the theme's, usually 0.17)
       --split-gap N               space between the halves in key widths 0-8 (default 4);
                                   smaller values make the window narrower
       --overlay                   HUD mode: borderless, translucent, click-through, above all
@@ -174,6 +176,7 @@ type runFlags struct {
 	font                               *string
 	splitGap                           *float64
 	keyIcons                           *bool
+	holdSize                           *float64
 	heatmap                            *string
 	heatView                           gui.HeatmapOptions
 }
@@ -198,6 +201,7 @@ func newRunFlags() (*flag.FlagSet, *runFlags) {
 	r.themeArg = fs.String("theme", "dark", "")
 	r.font = fs.String("font", "", "")
 	r.keyIcons = fs.Bool("key-icons", true, "")
+	r.holdSize = fs.Float64("hold-size", 0, "")
 	r.splitGap = fs.Float64("split-gap", keyboard.DefaultSplitGap, "")
 	r.heatmap = fs.String("heatmap", heatmap.DefaultPath(), "")
 	fs.BoolVar(&opts.HeatmapRecord, "heatmap-enable", false, "")
@@ -266,6 +270,9 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	if err := gui.ValidateSplitGap(*r.splitGap); err != nil {
 		return nil, fmt.Errorf("--split-gap: %w", err)
 	}
+	if err := gui.ValidateHoldSize(*r.holdSize); err != nil {
+		return nil, fmt.Errorf("--hold-size: %w", err)
+	}
 	if err := r.heatView.Validate(); err != nil {
 		return nil, err
 	}
@@ -300,7 +307,7 @@ func loadSettings(args []string, cfg, saved *config.File) (*settings, error) {
 	return &settings{app: r.opts, headless: *r.headless,
 		gui: gui.Options{OnTop: *r.onTop, Socket: r.opts.Socket, Swatch: *r.swatch, LayerColors: colors,
 			Overlay: ov, Style: style, ThemeName: themeName, Tray: *r.tray, SplitGap: *r.splitGap,
-			Font: labelFont, KeyIcons: icons, Heatmap: r.heatView}}, nil
+			Font: labelFont, KeyIcons: icons, HoldSize: *r.holdSize, Heatmap: r.heatView}}, nil
 }
 
 // loadWithSaved is loadSettings with the changes saved at savedPath. If they no

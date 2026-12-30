@@ -254,6 +254,25 @@ func TestKeyIconSettings(t *testing.T) {
 	}
 }
 
+func TestHoldSizeSetting(t *testing.T) {
+	cfgPath := writeConfig(t, `{"hold-size": 0.25}`)
+	if err := config.Save(config.SavedPath(cfgPath), map[string]any{"theme": "nord"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := load(t, cfgPath).gui.HoldSize; got != 0.25 {
+		t.Errorf("with a saved theme: hold size = %g, want the config's", got)
+	}
+	for _, bad := range []string{"0.01", "0.5", "-1"} {
+		cfg, err := config.Load(writeConfig(t, `{"hold-size": `+bad+`}`), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadSettings(nil, cfg, &config.File{}); err == nil {
+			t.Errorf("hold size %s accepted", bad)
+		}
+	}
+}
+
 func TestHeatmapSettings(t *testing.T) {
 	cfgPath := writeConfig(t, `{"heatmap": ["mine.json", "/old.json"], "heatmap-enable": true}`)
 	s := load(t, cfgPath)

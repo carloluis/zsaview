@@ -217,7 +217,16 @@ zsaview set-font default                    # back to the built-in font
 
 A family name uses its Regular and Bold faces. A file is used for both, and a `.ttc` file provides its first
 face. Characters the font lacks come from the built-in fonts, and the window's status line stays monospace.
-Label sizes and bold tap labels are theme settings (`tap_size`, `hold_size`, `bold_tap`).
+
+To make the small hold and double-tap labels easier to read, set `--hold-size`, or `hold-size` in the config file, to
+their height as a fraction of the key size, from `0.05` to `0.4`:
+
+```jsonc
+"hold-size": 0.24   // most themes use 0.17
+```
+
+It applies to every theme, in place of the theme's `hold_size`. Labels too wide for the key are still made smaller.
+The size of the main labels and bold text are theme settings (`tap_size`, `bold_tap`).
 
 ### Key icons
 
@@ -283,7 +292,7 @@ zsaview set-theme my-theme.json         # apply or reload on the running instanc
 | `heat` | heatmap colour of the most used key |
 | `key_border`, `key_pressed_border`, `key_border_width` | key outline colours and width in pixels (`0` = no border) |
 | `key_radius`, `key_gap` | corner radius (0–0.5 of key size) and gap between keys (0–0.4 of a key unit) |
-| `tap_size`, `hold_size`, `bold_tap` | label heights as a fraction of key size, and bold tap labels |
+| `tap_size`, `hold_size`, `bold_tap` | label heights as a fraction of key size, and bold tap labels. [`--hold-size`](#fonts) overrides `hold_size` |
 | `key_glow` | show each key's Oryx glow colour as a small strip |
 | `layer_palette` | fallback colours for `--layer-swatch palette`; `--layer-colors` still overrides them |
 

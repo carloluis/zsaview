@@ -8,6 +8,7 @@ import (
 
 	"fyne.io/fyne/v2/test"
 
+	"zsaview/internal/keyboard"
 	"zsaview/internal/layout"
 	"zsaview/internal/state"
 )
@@ -102,6 +103,25 @@ func TestLoadStyleRejectsBadFiles(t *testing.T) {
 	}
 	if _, err := LoadStyle("/does/not/exist.json"); err == nil {
 		t.Error("missing file should fail")
+	}
+}
+
+func TestHoldSizeOutlivesThemeChange(t *testing.T) {
+	test.NewApp()
+	dark, _ := Preset("dark")
+	contrast, _ := Preset("contrast")
+	for _, tc := range []struct {
+		size                float64
+		dark, afterContrast float32
+	}{{0.3, 0.3, 0.3}, {0, dark.HoldSize, contrast.HoldSize}} {
+		v := newView(state.New(keyboard.Voyager), Options{Style: dark, HoldSize: tc.size})
+		if v.st.HoldSize != tc.dark {
+			t.Errorf("size %g: started with %g, want %g", tc.size, v.st.HoldSize, tc.dark)
+		}
+		v.setStyle(contrast)
+		if v.st.HoldSize != tc.afterContrast {
+			t.Errorf("size %g: %g after a theme change, want %g", tc.size, v.st.HoldSize, tc.afterContrast)
+		}
 	}
 }
 

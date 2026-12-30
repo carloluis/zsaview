@@ -94,6 +94,8 @@ type Style struct {
 	LayerPalette []Color `json:"layer_palette"` // swatch fallback colors per layer (palette mode)
 }
 
+const minHoldSize, maxHoldSize = 0.05, 0.4
+
 var presets = map[string]Style{
 	"dark": {
 		Background: hex(0x1b1d22), Text: hex(0xeceff4), TextDim: hex(0x6c727d), HoldText: hex(0x9aa5b1),
@@ -200,6 +202,15 @@ func ParseStyle(source string, b []byte) (Style, error) {
 	return s, s.Validate()
 }
 
+// ValidateHoldSize checks a hold label size that replaces the theme's; 0 keeps
+// the theme's.
+func ValidateHoldSize(size float64) error {
+	if size != 0 && !(size >= minHoldSize && size <= maxHoldSize) { // also rejects NaN
+		return fmt.Errorf("hold label size must be within %g..%g, or 0 for the theme's", minHoldSize, maxHoldSize)
+	}
+	return nil
+}
+
 func (s Style) Validate() error {
 	check := func(name string, v, lo, hi float32) error {
 		if v < lo || v > hi {
@@ -211,7 +222,7 @@ func (s Style) Validate() error {
 		check("key_radius", s.KeyRadius, 0, 0.5),
 		check("key_gap", s.KeyGap, 0, 0.4),
 		check("tap_size", s.TapSize, 0.1, 0.6),
-		check("hold_size", s.HoldSize, 0.05, 0.4),
+		check("hold_size", s.HoldSize, minHoldSize, maxHoldSize),
 		check("key_border_width", s.KeyBorderWidth, 0, 10),
 	} {
 		if err != nil {

@@ -54,6 +54,7 @@ type Options struct {
 	Style       Style
 	Font        Font
 	KeyIcons    KeyIcons
+	HoldSize    float64 // replaces the Style's, also after a theme change; 0 keeps it
 	SplitGap    float64 // key units between the halves; keyboard.DefaultSplitGap is the physical layout
 	ThemeName   string  // preset name or file the Style came from; "" if inline
 	Heatmap     HeatmapOptions
@@ -278,7 +279,7 @@ func Run(store *state.Store, opts Options) {
 		} else if err := setOverlay(o.Overlay); err != nil {
 			return err
 		}
-		v.opts.Heatmap, v.opts.KeyIcons = o.Heatmap, o.KeyIcons
+		v.opts.Heatmap, v.opts.KeyIcons, v.opts.HoldSize = o.Heatmap, o.KeyIcons, o.HoldSize
 		setLook(o.Style, o.ThemeName, o.Font)
 		setGap(o.SplitGap)
 		return nil
@@ -467,6 +468,7 @@ const windowMinUnit = 24
 func newView(store *state.Store, opts Options) *view {
 	st := opts.Style
 	v := &view{store: store, opts: opts, preview: -1, st: &st}
+	v.applyHoldSize()
 	v.setFont(opts.Font)
 	v.geo = store.Geometry().WithSplitGap(opts.SplitGap)
 	objs := make([]fyne.CanvasObject, len(v.geo.Keys))
@@ -569,9 +571,16 @@ func (v *view) showKeyIcons(on bool) {
 // setStyle switches the theme of a live view.
 func (v *view) setStyle(s Style) {
 	*v.st = s
+	v.applyHoldSize()
 	v.applyStyle()
 	v.board.Refresh()
 	v.refresh()
+}
+
+func (v *view) applyHoldSize() {
+	if v.opts.HoldSize > 0 {
+		v.st.HoldSize = float32(v.opts.HoldSize)
+	}
 }
 
 func (v *view) applyStyle() {

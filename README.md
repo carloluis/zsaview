@@ -258,7 +258,10 @@ To change icons or add them to other keys, set `key-icons` to an object in the c
 
 ### Themes
 
-`--theme` takes a built-in preset (`dark`, the default, `light`, `nord` or `contrast`) or a JSON file.
+`--theme` takes a built-in preset (`dark`, the default, `light`, `nord`, `kanagawa`, `tokyonight` or `contrast`) or a
+JSON file. `kanagawa` and `tokyonight` use the colours of [kanagawa.nvim](https://github.com/rebelot/kanagawa.nvim)
+(wave) and [tokyonight.nvim](https://github.com/folke/tokyonight.nvim) (night).
+
 A theme file only needs the fields it changes. Everything else comes from the preset named in `extends`,
 which defaults to `dark`. Comments and trailing commas are allowed, as in the config file. Unknown fields and
 out-of-range values are rejected: in a theme, a typo would otherwise silently keep the preset's value.

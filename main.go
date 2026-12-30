@@ -35,7 +35,8 @@ Run the app:
       --layout HASH|HASH/REV|URL  Oryx layout (default: detected from keyboard firmware)
       --layout-file PATH          load a layout saved with 'zsaview layout > PATH' instead of Oryx
       --on-top                    keep the window above other windows
-      --theme NAME|FILE           theme preset (dark, light, nord, contrast) or JSON theme file
+      --theme NAME|FILE           theme preset (dark, light, nord, kanagawa, tokyonight, contrast)
+                                  or JSON theme file
       --font NAME|FILE            label font: installed family name (e.g. Menlo) or a
                                   .ttf/.otf/.ttc file (default: built-in)
       --key-icons=false           show key names (Space, Shift, ...) instead of icons. The icons need a

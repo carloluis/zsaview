@@ -126,6 +126,29 @@ var presets = map[string]Style{
 		LayerPalette: []Color{hex(0x5e81ac), hex(0xa3be8c), hex(0xebcb8b), hex(0xd08770),
 			hex(0xb48ead), hex(0x88c0d0), hex(0xbf616a), hex(0x8fbcbb)},
 	},
+	// The "wave" colors of https://github.com/rebelot/kanagawa.nvim. The key
+	// type fills are darkened accents, here and in tokyonight.
+	"kanagawa": {
+		Background: hex(0x1f1f28), Text: hex(0xdcd7ba), TextDim: hex(0x727169), HoldText: hex(0xc8c093),
+		KeyTypes: true, KeyModifier: hex(0x40502d), KeyDual: hex(0x2d4f67), KeyMacro: hex(0x524468),
+		KeyLighting: hex(0x5f5230), KeyCustom: hex(0x6f4329),
+		Key: hex(0x2a2a37), KeyLayer: hex(0x223249), KeyPressed: hex(0xff9e3b), TextPressed: hex(0x1f1f28), Heat: hex(0xe46876),
+		KeyBorder: hex(0x54546d), KeyPressedBorder: hex(0xe6c384), KeyBorderWidth: 1,
+		KeyRadius: 0.14, KeyGap: 0.07, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
+		LayerPalette: []Color{hex(0x7e9cd8), hex(0x98bb6c), hex(0xe6c384), hex(0xffa066),
+			hex(0x957fb8), hex(0x7fb4ca), hex(0xe46876), hex(0x7aa89f)},
+	},
+	// The "night" colors of https://github.com/folke/tokyonight.nvim.
+	"tokyonight": {
+		Background: hex(0x1a1b26), Text: hex(0xc0caf5), TextDim: hex(0x565f89), HoldText: hex(0xa9b1d6),
+		KeyTypes: true, KeyModifier: hex(0x3a5030), KeyDual: hex(0x324a8a), KeyMacro: hex(0x513f78),
+		KeyLighting: hex(0x5c4d2a), KeyCustom: hex(0x70402f),
+		Key: hex(0x292e42), KeyLayer: hex(0x394b70), KeyPressed: hex(0x7dcfff), TextPressed: hex(0x1a1b26), Heat: hex(0xf7768e),
+		KeyBorder: hex(0x3b4261), KeyPressedBorder: hex(0xb4f9f8), KeyBorderWidth: 1,
+		KeyRadius: 0.16, KeyGap: 0.07, TapSize: 0.30, HoldSize: 0.17, KeyGlow: true,
+		LayerPalette: []Color{hex(0x7aa2f7), hex(0x9ece6a), hex(0xe0af68), hex(0xff9e64),
+			hex(0xbb9af7), hex(0x7dcfff), hex(0xf7768e), hex(0x73daca)},
+	},
 	"contrast": {
 		Background: hex(0x000000), Text: hex(0xffffff), TextDim: hex(0x8a8a8a), HoldText: hex(0xffd60a),
 		KeyTypes: true, KeyModifier: hex(0x0c4a12), KeyDual: hex(0x0036a0), KeyMacro: hex(0x4b1378),

@@ -54,9 +54,9 @@ type Options struct {
 	Style       Style
 	Font        Font
 	KeyIcons    KeyIcons
-	HoldSize    float64 // replaces the Style's, also after a theme change; 0 keeps it
-	SplitGap    float64 // key units between the halves; keyboard.DefaultSplitGap is the physical layout
-	ThemeName   string  // preset name or file the Style came from; "" if inline
+	Labels      LabelOptions // applied to the Style, also after a theme change
+	SplitGap    float64      // key units between the halves; keyboard.DefaultSplitGap is the physical layout
+	ThemeName   string       // preset name or file the Style came from; "" if inline
 	Heatmap     HeatmapOptions
 	Tray        bool // show a menu bar icon with the current layer and a control menu
 	// Control, if set, receives a handler for UI actions requested over the
@@ -279,7 +279,7 @@ func Run(store *state.Store, opts Options) {
 		} else if err := setOverlay(o.Overlay); err != nil {
 			return err
 		}
-		v.opts.Heatmap, v.opts.KeyIcons, v.opts.HoldSize = o.Heatmap, o.KeyIcons, o.HoldSize
+		v.opts.Heatmap, v.opts.KeyIcons, v.opts.Labels = o.Heatmap, o.KeyIcons, o.Labels
 		setLook(o.Style, o.ThemeName, o.Font)
 		setGap(o.SplitGap)
 		return nil
@@ -468,7 +468,7 @@ const windowMinUnit = 24
 func newView(store *state.Store, opts Options) *view {
 	st := opts.Style
 	v := &view{store: store, opts: opts, preview: -1, st: &st}
-	v.applyHoldSize()
+	opts.Labels.apply(v.st)
 	v.setFont(opts.Font)
 	v.geo = store.Geometry().WithSplitGap(opts.SplitGap)
 	objs := make([]fyne.CanvasObject, len(v.geo.Keys))
@@ -571,16 +571,10 @@ func (v *view) showKeyIcons(on bool) {
 // setStyle switches the theme of a live view.
 func (v *view) setStyle(s Style) {
 	*v.st = s
-	v.applyHoldSize()
+	v.opts.Labels.apply(v.st)
 	v.applyStyle()
 	v.board.Refresh()
 	v.refresh()
-}
-
-func (v *view) applyHoldSize() {
-	if v.opts.HoldSize > 0 {
-		v.st.HoldSize = float32(v.opts.HoldSize)
-	}
 }
 
 func (v *view) applyStyle() {
@@ -819,6 +813,7 @@ func (k *keyCap) set(v state.KeyView, icons iconSet, heat float64, heatStyle str
 	k.tapShift, k.holdShift = tapIcon.shift, holdIcon.shift
 	k.tapLabel, k.tap.Color = tapIcon.text, fg.NRGBA
 	k.tap.TextStyle.Bold = st.BoldTap
+	k.hold.TextStyle.Bold = st.BoldHold
 	k.holdLabel, k.hold.Color = holdIcon.text, hold.NRGBA
 	k.Refresh()
 }

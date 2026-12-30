@@ -254,21 +254,23 @@ func TestKeyIconSettings(t *testing.T) {
 	}
 }
 
-func TestHoldSizeSetting(t *testing.T) {
-	cfgPath := writeConfig(t, `{"hold-size": 0.25}`)
+func TestLabelSettings(t *testing.T) {
+	cfgPath := writeConfig(t, `{"tap-size": 0.4, "hold-size": 0.25, "tap-weight": "bold", "hold-weight": "normal"}`)
 	if err := config.Save(config.SavedPath(cfgPath), map[string]any{"theme": "nord"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := load(t, cfgPath).gui.HoldSize; got != 0.25 {
-		t.Errorf("with a saved theme: hold size = %g, want the config's", got)
+	want := gui.LabelOptions{TapSize: 0.4, HoldSize: 0.25, TapWeight: "bold", HoldWeight: "normal"}
+	if got := load(t, cfgPath).gui.Labels; got != want {
+		t.Errorf("with a saved theme: got %+v, want the config's", got)
 	}
-	for _, bad := range []string{"0.01", "0.5", "-1"} {
-		cfg, err := config.Load(writeConfig(t, `{"hold-size": `+bad+`}`), true)
+	for _, bad := range []string{`"tap-size": 0.05`, `"tap-size": 0.7`, `"hold-size": 0.01`, `"hold-size": 0.5`,
+		`"hold-size": -1`, `"tap-weight": "heavy"`, `"hold-weight": true`} {
+		cfg, err := config.Load(writeConfig(t, `{`+bad+`}`), true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := loadSettings(nil, cfg, &config.File{}); err == nil {
-			t.Errorf("hold size %s accepted", bad)
+			t.Errorf("%s accepted", bad)
 		}
 	}
 }

@@ -89,12 +89,11 @@ type Style struct {
 	TapSize   float32 `json:"tap_size"`   // tap label height, 0.1-0.6 of key size
 	HoldSize  float32 `json:"hold_size"`  // hold and double-tap label height, 0.05-0.4 of key size
 	BoldTap   bool    `json:"bold_tap"`   // bold tap labels
+	BoldHold  bool    `json:"bold_hold"`  // bold hold and double-tap labels
 	KeyGlow   bool    `json:"key_glow"`   // show Oryx per-key glow colors as a strip
 
 	LayerPalette []Color `json:"layer_palette"` // swatch fallback colors per layer (palette mode)
 }
-
-const minHoldSize, maxHoldSize = 0.05, 0.4
 
 var presets = map[string]Style{
 	"dark": {
@@ -225,15 +224,6 @@ func ParseStyle(source string, b []byte) (Style, error) {
 	return s, s.Validate()
 }
 
-// ValidateHoldSize checks a hold label size that replaces the theme's; 0 keeps
-// the theme's.
-func ValidateHoldSize(size float64) error {
-	if size != 0 && !(size >= minHoldSize && size <= maxHoldSize) { // also rejects NaN
-		return fmt.Errorf("hold label size must be within %g..%g, or 0 for the theme's", minHoldSize, maxHoldSize)
-	}
-	return nil
-}
-
 func (s Style) Validate() error {
 	check := func(name string, v, lo, hi float32) error {
 		if v < lo || v > hi {
@@ -244,7 +234,7 @@ func (s Style) Validate() error {
 	for _, err := range []error{
 		check("key_radius", s.KeyRadius, 0, 0.5),
 		check("key_gap", s.KeyGap, 0, 0.4),
-		check("tap_size", s.TapSize, 0.1, 0.6),
+		check("tap_size", s.TapSize, minTapSize, maxTapSize),
 		check("hold_size", s.HoldSize, minHoldSize, maxHoldSize),
 		check("key_border_width", s.KeyBorderWidth, 0, 10),
 	} {

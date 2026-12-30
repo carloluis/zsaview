@@ -106,22 +106,35 @@ func TestLoadStyleRejectsBadFiles(t *testing.T) {
 	}
 }
 
-func TestHoldSizeOutlivesThemeChange(t *testing.T) {
+func TestLabelOptionsOutliveThemeChange(t *testing.T) {
 	test.NewApp()
+	type look struct {
+		tap, hold         float32
+		boldTap, boldHold bool
+	}
 	dark, _ := Preset("dark")
-	contrast, _ := Preset("contrast")
+	contrast, _ := Preset("contrast") // has bold tap labels
+	own := func(s Style) look { return look{s.TapSize, s.HoldSize, s.BoldTap, s.BoldHold} }
 	for _, tc := range []struct {
-		size                float64
-		dark, afterContrast float32
-	}{{0.3, 0.3, 0.3}, {0, dark.HoldSize, contrast.HoldSize}} {
-		v := newView(state.New(keyboard.Voyager), Options{Style: dark, HoldSize: tc.size})
-		if v.st.HoldSize != tc.dark {
-			t.Errorf("size %g: started with %g, want %g", tc.size, v.st.HoldSize, tc.dark)
+		opts                LabelOptions
+		dark, afterContrast look
+	}{
+		{LabelOptions{}, own(dark), own(contrast)},
+		{LabelOptions{0.4, 0.3, "normal", "bold"}, look{0.4, 0.3, false, true}, look{0.4, 0.3, false, true}},
+		{LabelOptions{TapWeight: "bold"}, look{dark.TapSize, dark.HoldSize, true, false}, own(contrast)},
+	} {
+		v := newView(state.New(keyboard.Voyager), Options{Style: dark, Labels: tc.opts})
+		check := func(when string, want look) {
+			t.Helper()
+			v.refresh()
+			k := v.caps[0]
+			if got := (look{v.st.TapSize, v.st.HoldSize, k.tap.TextStyle.Bold, k.hold.TextStyle.Bold}); got != want {
+				t.Errorf("%+v, %s: got %+v, want %+v", tc.opts, when, got, want)
+			}
 		}
+		check("at the start", tc.dark)
 		v.setStyle(contrast)
-		if v.st.HoldSize != tc.afterContrast {
-			t.Errorf("size %g: %g after a theme change, want %g", tc.size, v.st.HoldSize, tc.afterContrast)
-		}
+		check("after a theme change", tc.afterContrast)
 	}
 }
 

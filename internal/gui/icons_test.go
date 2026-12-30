@@ -166,8 +166,8 @@ func TestSecondLabel(t *testing.T) {
 	for _, tc := range []struct{ hold, doubleTap, want string }{
 		{"", "", ""},
 		{"Shift", "", "Shift"},
-		{"", ")", ")"},
-		{"", "Tab", "⇥"},
+		{"", ")", ")²"},
+		{"", "Tab", "⇥²"},
 		{"Shift", ")", "Shift"},
 	} {
 		_, got := icons.labels(state.KeyView{Tap: "(", Hold: tc.hold, DoubleTap: tc.doubleTap})

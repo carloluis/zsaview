@@ -115,6 +115,17 @@ func TestLabelsTruncateOnSmallKeys(t *testing.T) {
 	}
 }
 
+func TestTruncateKeepsDoubleTapMark(t *testing.T) {
+	test.NewApp()
+	st, _ := Preset("dark")
+	k := newKeyCap(&st)
+	k.set(state.KeyView{Tap: "(", DoubleTap: "Mission control"}, nil, 0, "")
+	test.WidgetRenderer(k).Layout(fyne.NewSquareSize(20))
+	if !strings.HasSuffix(k.hold.Text, "…²") {
+		t.Errorf("got %q, want it shortened with the mark kept", k.hold.Text)
+	}
+}
+
 func TestParseOverlayUpdate(t *testing.T) {
 	u, err := ParseOverlayUpdate([]string{
 		"pos=top-right", "scale=0.6", "fade=3s", "opacity=0.8", "follow=false",

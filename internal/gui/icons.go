@@ -76,6 +76,9 @@ func (o KeyIcons) resolve(f Font) iconSet {
 	return set
 }
 
+// doubleTapMark ends double-tap labels, to tell them from hold labels.
+const doubleTapMark = "²"
+
 // labels returns what to draw for k: icons where there are any, else its
 // labels. Labels written by the user in Oryx are kept. second is the hold
 // label, or the double-tap label of keys without one.
@@ -87,6 +90,10 @@ func (s iconSet) labels(k state.KeyView) (tap, second icon) {
 	}
 	if i, ok := s[strings.ToLower(label)]; ok {
 		second = i
+	}
+	if k.Hold == "" && second.text != "" {
+		second.text += doubleTapMark
+		second.shift = 0 // the mark fills the room added for a wide icon
 	}
 	return tap, second
 }

@@ -303,7 +303,7 @@ Keys are coloured by type, like "Color keys by type" in ZSA's Keymapp:
 | custom | other keys with a custom label set in Oryx |
 
 The small label under a dual key's name is what it does when held, or when tapped twice if it does nothing on hold.
-`zsaview keys` lists both.
+Double taps are marked with `²`: `)²` types `)` when tapped twice. `zsaview keys` lists both, without the mark.
 
 A key with a custom label that is also of another type gets that type's colour. Keys that only switch layers use
 `key_layer`. Transparent keys aren't coloured by type, nor are combinations such as `Cmd+C` without a custom label.

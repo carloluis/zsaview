@@ -826,12 +826,17 @@ func fitText(t *canvas.Text, size float32, maxW float32) {
 }
 
 // truncate shortens t with an ellipsis while it is wider than maxW, so labels
-// on small keys don't spill onto their neighbours.
+// on small keys don't spill onto their neighbours. It keeps a double-tap mark.
 func truncate(t *canvas.Text, maxW float32) {
-	runes := []rune(t.Text)
+	text, marked := strings.CutSuffix(t.Text, doubleTapMark)
+	end := "…"
+	if marked {
+		end += doubleTapMark
+	}
+	runes := []rune(text)
 	for len(runes) > 1 && fyne.MeasureText(t.Text, t.TextSize, t.TextStyle).Width > maxW {
 		runes = runes[:len(runes)-1]
-		t.Text = string(runes) + "…"
+		t.Text = string(runes) + end
 	}
 }
 

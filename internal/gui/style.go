@@ -64,7 +64,7 @@ type Style struct {
 	Background Color `json:"background"` // window / overlay backdrop
 	Text       Color `json:"text"`       // tap labels and layer name
 	TextDim    Color `json:"text_dim"`   // transparent keys, subtitles
-	HoldText   Color `json:"hold_text"`  // hold labels
+	HoldText   Color `json:"hold_text"`  // hold and double-tap labels
 
 	Key         Color `json:"key"`          // key fill
 	KeyLayer    Color `json:"key_layer"`    // fill of layer-switch keys; with key_types, only those that do nothing else
@@ -87,7 +87,7 @@ type Style struct {
 	KeyRadius float32 `json:"key_radius"` // corner radius, 0-0.5 of key size
 	KeyGap    float32 `json:"key_gap"`    // space between keys, 0-0.4 of a key unit
 	TapSize   float32 `json:"tap_size"`   // tap label height, 0.1-0.6 of key size
-	HoldSize  float32 `json:"hold_size"`  // hold label height, 0.05-0.4 of key size
+	HoldSize  float32 `json:"hold_size"`  // hold and double-tap label height, 0.05-0.4 of key size
 	BoldTap   bool    `json:"bold_tap"`   // bold tap labels
 	KeyGlow   bool    `json:"key_glow"`   // show Oryx per-key glow colors as a strip
 

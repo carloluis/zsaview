@@ -160,3 +160,19 @@ func TestKeyIconsFollowFont(t *testing.T) {
 		}
 	}
 }
+
+func TestSecondLabel(t *testing.T) {
+	icons := KeyIcons{Enabled: true, Custom: map[string]string{"Tab": "⇥"}}.resolve(Font{})
+	for _, tc := range []struct{ hold, doubleTap, want string }{
+		{"", "", ""},
+		{"Shift", "", "Shift"},
+		{"", ")", ")"},
+		{"", "Tab", "⇥"},
+		{"Shift", ")", "Shift"},
+	} {
+		_, got := icons.labels(state.KeyView{Tap: "(", Hold: tc.hold, DoubleTap: tc.doubleTap})
+		if got.text != tc.want {
+			t.Errorf("hold %q, double tap %q: got %q, want %q", tc.hold, tc.doubleTap, got.text, tc.want)
+		}
+	}
+}

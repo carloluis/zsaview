@@ -276,7 +276,7 @@ zsaview set-theme my-theme.json         # apply or reload on the running instanc
 | Field | Meaning |
 |---|---|
 | `background` | window background; in overlay mode, the backdrop behind the keys (opacity is multiplied by `--overlay-bg`) |
-| `text`, `text_dim`, `hold_text` | tap labels and layer name; transparent keys and subtitles; hold labels |
+| `text`, `text_dim`, `hold_text` | tap labels and layer name; transparent keys and subtitles; hold and double-tap labels |
 | `key`, `key_layer`, `key_pressed`, `text_pressed` | key fill; layer-switch key fill; held key fill; labels on held keys |
 | `key_modifier`, `key_dual`, `key_macro`, `key_lighting`, `key_custom` | fill by [type of key](#key-colours): modifiers; keys that do more than one thing; macros; RGB lighting; custom labels |
 | `key_types` | use the five colours above (default `true`); `false` fills those keys with `key` |
@@ -301,6 +301,9 @@ Keys are coloured by type, like "Color keys by type" in ZSA's Keymapp:
 | macro | macros without a second function |
 | lighting | keys that control the keyboard's RGB lights (not screen brightness) |
 | custom | other keys with a custom label set in Oryx |
+
+The small label under a dual key's name is what it does when held, or when tapped twice if it does nothing on hold.
+`zsaview keys` lists both.
 
 A key with a custom label that is also of another type gets that type's colour. Keys that only switch layers use
 `key_layer`. Transparent keys aren't coloured by type, nor are combinations such as `Cmd+C` without a custom label.

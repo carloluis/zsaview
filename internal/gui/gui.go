@@ -734,7 +734,8 @@ func (l *boardLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	}
 }
 
-// keyCap is a single key: background, tap label and optional hold label.
+// keyCap is a single key: background, tap label and an optional
+// hold or double-tap label.
 type keyCap struct {
 	widget.BaseWidget
 	st        *Style

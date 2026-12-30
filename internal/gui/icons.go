@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -76,16 +77,18 @@ func (o KeyIcons) resolve(f Font) iconSet {
 }
 
 // labels returns what to draw for k: icons where there are any, else its
-// labels. Labels written by the user in Oryx are kept.
-func (s iconSet) labels(k state.KeyView) (tap, hold icon) {
-	tap, hold = icon{text: k.Tap}, icon{text: k.Hold}
+// labels. Labels written by the user in Oryx are kept. second is the hold
+// label, or the double-tap label of keys without one.
+func (s iconSet) labels(k state.KeyView) (tap, second icon) {
+	label := cmp.Or(k.Hold, k.DoubleTap)
+	tap, second = icon{text: k.Tap}, icon{text: label}
 	if i, ok := s[strings.ToLower(k.Tap)]; ok && !k.CustomLabel {
 		tap = i
 	}
-	if i, ok := s[strings.ToLower(k.Hold)]; ok {
-		hold = i
+	if i, ok := s[strings.ToLower(label)]; ok {
+		second = i
 	}
-	return tap, hold
+	return tap, second
 }
 
 // fitIcon makes room for icons drawn wider than the space they take, as in

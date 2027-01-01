@@ -51,6 +51,14 @@ clean: ## Delete ./zsaview
 all: test install app ## Run the tests, install the CLI and build the app
 	@echo "CLI installed and App bundle completed successfully."
 
-# Lists the targets that have a "##" description.
+# Lists the targets that have a "##" description. Colors only in a terminal, and
+# not if NO_COLOR is set.
 help: ## Show this help
-	@awk -F ':.*## ' '/^[a-z]+:.*## / { printf "  make %-9s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@if [ -t 1 ] && [ -z "$$NO_COLOR" ]; then color=1; else color=0; fi; \
+	awk -F ':.*## ' -v color=$$color ' \
+		BEGIN { if (color) { cmd = "\033[1;36m"; dim = "\033[2m"; off = "\033[0m" } } \
+		/^[a-z]+:.*## / { \
+			text = $$2; note = ""; \
+			if (i = index(text, " (")) { note = substr(text, i); text = substr(text, 1, i - 1) } \
+			printf "  %smake %-9s%s %s%s%s%s\n", cmd, $$1, off, text, dim, note, off \
+		}' $(MAKEFILE_LIST)

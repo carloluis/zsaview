@@ -26,6 +26,7 @@ Requires Go, a C toolchain, `pkg-config` and `hidapi` (`brew install hidapi pkgc
 
 ```sh
 make            # build ./zsaview (same as: go build -o zsaview .)
+make help       # list all targets
 make install    # build and copy to ~/.local/bin (override with BINDIR=DIR)
 make test       # go test ./...
 make check      # vet + test

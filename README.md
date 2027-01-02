@@ -414,6 +414,23 @@ Every command accepts `--socket PATH` and `--config PATH`.
 Key indices are Oryx order (`k00`–`k51`): left half rows top to bottom, then left thumbs (24, 25),
 right half rows, then right thumbs (50, 51).
 
+### Shell completion (zsh)
+
+`zsaview completion zsh` prints a completion script for subcommands, flags, theme names and the
+fixed values of flags such as `--heatmap-style`. Add this to `~/.zshrc`, after `compinit`:
+
+```sh
+source <(zsaview completion zsh)
+```
+
+Or write it once to a directory on your `$fpath`, and zsh loads it on demand:
+
+```sh
+zsaview completion zsh > "${fpath[1]}/_zsaview"
+```
+
+Restart the shell, or run `exec zsh`, for it to take effect.
+
 ## Layout
 
 ```

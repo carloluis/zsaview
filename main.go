@@ -112,6 +112,7 @@ Themes and config (no running instance needed):
   zsaview themes                 list built-in theme presets
   zsaview theme [NAME]           print a preset as JSON, a starting point for a custom theme
   zsaview config                 show the config file in use and its settings (honours --config PATH)
+  zsaview completion zsh         print a zsh completion script: source <(zsaview completion zsh)
 
 Diagnostics:
   zsaview devices                list ZSA HID interfaces (no running instance needed)
@@ -154,6 +155,12 @@ func main() {
 		err = printJSON(st)
 	case "config":
 		err = showConfig(args)
+	case "completion":
+		if len(args) != 1 || args[0] != "zsh" {
+			err = errors.New("usage: zsaview completion zsh")
+			break
+		}
+		writeZshCompletion(os.Stdout)
 	default:
 		err = client(cmd, args)
 	}
